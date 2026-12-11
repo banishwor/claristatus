@@ -33,6 +33,8 @@ fun ExportSuccessDialog(
     // Opens the companion send dialog, whose state lives in the
     // ViewModel so it survives rotation (UI pack B1).
     onSendViaCompanion: () -> Unit,
+    // Combined convert+post: post converted file directly from phone.
+    onPostFromPhone: () -> Unit = {},
     onDone: () -> Unit
 ) {
     val originalSizeMb = originalSizeBytes / (1024.0f * 1024.0f)
@@ -180,6 +182,22 @@ fun ExportSuccessDialog(
                             )
                         }
                     }
+                }
+
+                // Combined route: post from phone, no PC. Converted file
+                // uploads as-is; encode specs untouched.
+                Button(
+                    onClick = onPostFromPhone,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EmeraldPrimary,
+                        contentColor = ObsidianBackground
+                    )
+                ) {
+                    Icon(imageVector = Icons.Default.Smartphone, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = "Post from phone (no PC)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
 
                 // Action Buttons: 1080p (PC) & 720p (Phone)

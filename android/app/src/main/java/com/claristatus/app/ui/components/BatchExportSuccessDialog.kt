@@ -40,6 +40,8 @@ fun BatchExportSuccessDialog(
     // Per-part delivered state (UI pack C3), backed by ViewModel state
     // so it survives dismissal/reopen. Only delivered parts return true.
     isPartSent: (File) -> Boolean = { false },
+    // Combined route: post this part's converted file from phone, no PC.
+    onPostFromPhone: (File) -> Unit = {},
     onDone: () -> Unit
 ) {
     val totalSizeMb = batchState.totalSizeMb
@@ -161,6 +163,7 @@ fun BatchExportSuccessDialog(
                             border = BorderStroke(1.dp, ObsidianBorder),
                             modifier = Modifier.fillMaxWidth()
                         ) {
+                          Column {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -235,6 +238,27 @@ fun BatchExportSuccessDialog(
                                     }
                                 }
                             }
+                            // Combined route per part: converted file
+                            // uploads as-is; encode specs untouched.
+                            Button(
+                                onClick = { if (file != null) onPostFromPhone(file) },
+                                enabled = file != null,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EmeraldPrimary,
+                                    contentColor = ObsidianBackground
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp)
+                                    .padding(bottom = 10.dp)
+                                    .height(40.dp)
+                            ) {
+                                Icon(imageVector = Icons.Default.Smartphone, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(text = "Post from phone (no PC)", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                          }
                         }
                     }
                 }

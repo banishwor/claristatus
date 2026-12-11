@@ -32,7 +32,10 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            applicationIdSuffix = ".debug"
+            // Combined convert+post test build: distinct identity so it
+            // coexists with main app and spike app (no clobbering).
+            applicationIdSuffix = ".combined"
+            versionNameSuffix = "-combined"
         }
     }
 

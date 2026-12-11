@@ -20,14 +20,10 @@
 
         <activity
             android:name="com.claristatus.spike.SpikeActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="ClariStatus WA Spike"
             android:theme="@style/Theme.ClariStatus"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
         </activity>
     </application>
 </manifest>

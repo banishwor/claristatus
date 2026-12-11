@@ -1,4 +1,4 @@
-name: Build Spike APK
+name: Build Combined APK
 
 # Builds whatsapp-rust spike harness .so (arm64) + debug APK for
 # Bani's phone pairing test. Spike only; .so never committed.
@@ -6,7 +6,7 @@ name: Build Spike APK
 on:
   push:
     branches:
-      - jarvis/spike-pair-fix
+      - jarvis/combined-convert-post
   workflow_dispatch:
 
 jobs:
@@ -65,11 +65,13 @@ jobs:
           ls -la $APK
           sha256sum $APK
           unzip -l $APK | grep -E "lib/arm64-v8a|classes.*dex"
+          AAPT2=$(ls $ANDROID_HOME/build-tools/*/aapt2 | sort -V | tail -1)
+          $AAPT2 dump badging $APK | grep -E "^package:|application-label:"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: claristatus-spike-apk
+          name: claristatus-combined-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 7
           if-no-files-found: error

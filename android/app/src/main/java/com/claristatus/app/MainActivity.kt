@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
                 val isCompanionSendInFlight by viewModel.isCompanionSendInFlight.collectAsState()
                 val companionSendUiState by viewModel.companionSendUiState.collectAsState()
                 val companionSentFileKeys by viewModel.companionSentFileKeys.collectAsState()
+                var phonePostFile by remember { mutableStateOf<java.io.File?>(null) }
 
                 val photoPickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.PickVisualMedia()
@@ -490,6 +491,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     },
                                     isPartSent = { file -> viewModel.companionFileKey(file) in companionSentFileKeys },
+                                    onPostFromPhone = { file -> phonePostFile = file },
                                     onDone = { viewModel.reset() }
                                 )
                             }
@@ -505,6 +507,7 @@ class MainActivity : ComponentActivity() {
                                             initialPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context)
                                         )
                                     },
+                                    onPostFromPhone = { phonePostFile = state.outputFile },
                                     onDone = { viewModel.reset() }
                                 )
                             }
@@ -566,6 +569,10 @@ class MainActivity : ComponentActivity() {
                         onDiscardInterrupted = { viewModel.discardInterruptedSend() },
                         onDismiss = { viewModel.dismissCompanionSendDialog() }
                     )
+                }
+
+                phonePostFile?.let { file ->
+                    PhonePostDialog(file = file, onDismiss = { phonePostFile = null })
                 }
             }
         }

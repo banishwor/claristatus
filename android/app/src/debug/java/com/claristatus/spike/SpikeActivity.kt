@@ -234,10 +234,18 @@ private fun SpikeScreen() {
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
+        if (phone.isNotEmpty() && phone.length !in 11..15) {
+            Text(
+                "Enter full international format, e.g. 91 + 10-digit number " +
+                    "(11-15 digits). National format never yields a pair code."
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { start(phone) },
-                enabled = !libMissing && phone.isNotEmpty()
+                // Full international format only: a national-format number
+                // silently never yields a pair code (phase stuck starting).
+                enabled = !libMissing && phone.length in 11..15
             ) { Text("Start pairing") }
             OutlinedButton(
                 onClick = { start("") },

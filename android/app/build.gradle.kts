@@ -33,6 +33,14 @@ android {
         debug {
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
+            // Phone-test spike build: version makes the test nature obvious
+            // in Settings; arm64-only so the whatsapp-rust .so in
+            // src/debug/jniLibs/arm64-v8a is the only native lib packaged
+            // and the APK can't be mistaken for a general build.
+            versionNameSuffix = "-spike-test"
+            ndk {
+                abiFilters += "arm64-v8a"
+            }
         }
     }
 

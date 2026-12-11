@@ -16,7 +16,8 @@
 
     <application
         android:allowBackup="false"
-        tools:replace="android:allowBackup">
+        android:label="ClariStatus Spike Test"
+        tools:replace="android:allowBackup,android:label">
 
         <activity
             android:name="com.claristatus.spike.SpikeActivity"

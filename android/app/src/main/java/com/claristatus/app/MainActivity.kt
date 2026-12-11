@@ -491,6 +491,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     },
                                     isPartSent = { file -> viewModel.companionFileKey(file) in companionSentFileKeys },
+                                    onPostFromPhone = { file -> phonePostFile = file },
                                     onDone = { viewModel.reset() }
                                 )
                             }

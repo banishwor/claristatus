@@ -39,6 +39,10 @@ jobs:
         # gradlew is committed without the executable bit in this repo.
         run: bash gradlew assembleDebug
 
+      - name: Run unit tests
+        working-directory: android
+        run: bash gradlew testDebugUnitTest
+
       # The ubuntu-22.04 runner reaches the emulator step with only
       # ~6.8 GB free, but the AVD needs ~7.4 GB to create its userdata
       # partition. Drop preinstalled toolchains this job never uses

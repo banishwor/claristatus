@@ -126,50 +126,42 @@ fn audience_mode_name(
     }
 }
 
-/// Fail-closed send gate. `recipients` are bare phone-digit JID user parts
-/// as supplied by the Android side; audience lists may carry full JIDs
-/// (`<user>@<server>`), so compare on the user part only, inside native.
-/// Returns the stanza privacy setting to send with, or the refusal reason.
+/// Fail-closed send gate + recipient derivation (combined app, 11 Dec).
+/// Android supplies NO recipients: native derives them from the observed
+/// audience so no JID crosses JNI and no manual entry exists. Only
+/// allow_list is proven (allow_list=1 on Bani's phone): recipients are
+/// exactly its user_jid user parts. Contacts/deny need a proven contact
+/// recipient set (contacts_seen completeness unproven) and stay
+/// fail-closed, as do unknown/custom/close-friends/none modes.
+/// Returns (privacy setting, recipient user parts) or refusal reason.
 fn audience_gate(
     action: Option<&whatsapp_rust::waproto::whatsapp::sync_action_value::StatusPrivacyAction>,
-    recipient_users: &[String],
-) -> Result<StatusPrivacySetting, String> {
+) -> Result<(StatusPrivacySetting, Vec<String>), String> {
     let Some(action) = action else {
         return Err(
             "audience unknown (no status_privacy observed yet); refusing to post fail-closed"
                 .to_string(),
         );
     };
-    if recipient_users.is_empty() {
-        return Err("no recipients".to_string());
-    }
-    let listed: HashSet<&str> = action
-        .user_jid
-        .iter()
-        .map(|j| j.split('@').next().unwrap_or(j.as_str()))
-        .collect();
     match audience_mode_name(action) {
-        "contacts" => Ok(StatusPrivacySetting::Contacts),
         "allow_list" => {
-            let outside = recipient_users.iter().filter(|r| !listed.contains(r.as_str())).count();
-            if outside > 0 {
-                Err(format!(
-                    "audience allow_list: {outside} recipient(s) outside the allow list; refusing"
-                ))
+            let mut seen = HashSet::new();
+            let recipients: Vec<String> = action
+                .user_jid
+                .iter()
+                .map(|j| j.split('@').next().unwrap_or(j.as_str()).to_string())
+                .filter(|u| !u.is_empty() && seen.insert(u.clone()))
+                .collect();
+            if recipients.is_empty() {
+                Err("audience allow_list empty; refusing to post fail-closed".to_string())
             } else {
-                Ok(StatusPrivacySetting::AllowList)
+                Ok((StatusPrivacySetting::AllowList, recipients))
             }
         }
-        "deny_list" => {
-            let inside = recipient_users.iter().filter(|r| listed.contains(r.as_str())).count();
-            if inside > 0 {
-                Err(format!(
-                    "audience deny_list: {inside} recipient(s) on the deny list; refusing"
-                ))
-            } else {
-                Ok(StatusPrivacySetting::DenyList)
-            }
-        }
+        "contacts" | "deny_list" => Err(format!(
+            "audience mode {} recipient set unproven (contacts completeness unknown); refusing to post fail-closed",
+            audience_mode_name(action)
+        )),
         other => Err(format!(
             "audience mode {other} not proven yet; refusing to post fail-closed"
         )),
@@ -517,7 +509,8 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeThumbnailInfo(
     jstr(&mut env, &s)
 }
 
-/// Post video status. recipients_csv: phone digits, comma separated.
+/// Post video status. No recipients argument: native derives them from
+/// the observed audience (allow_list only, fail-closed otherwise).
 /// Thumbnail is required and must be a valid JPEG (see nativeThumbnailInfo);
 /// an empty/missing thumbnail is an error, never a silent empty thumb.
 /// Audience gate is fail-closed (see audience_gate). width/height are set
@@ -534,15 +527,13 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativePostVideoStatus(
     thumb_path: JString,
     duration_s: i32,
     caption: JString,
-    recipients_csv: JString,
     width: i32,
     height: i32,
 ) -> jstring {
-    let (path, thumb, caption, recips) = (
+    let (path, thumb, caption) = (
         get_string(&mut env, &path),
         get_string(&mut env, &thumb_path),
         get_string(&mut env, &caption),
-        get_string(&mut env, &recipients_csv),
     );
     let guard = state().lock().unwrap();
     let Some(st) = guard.as_ref() else {
@@ -560,13 +551,8 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativePostVideoStatus(
             .map_err(|e| anyhow::anyhow!("thumbnail read: {e}"))?;
         let (thumb_w, thumb_h) =
             jpeg_dimensions(&thumbnail).map_err(|e| anyhow::anyhow!("{e}"))?;
-        let recipient_users: Vec<String> = recips
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
         let audience = client.status().audience();
-        let privacy = audience_gate(audience.as_deref(), &recipient_users)
+        let (privacy, recipient_users) = audience_gate(audience.as_deref())
             .map_err(|e| anyhow::anyhow!("{e}"))?;
         let audience_mode = audience
             .as_deref()
@@ -622,7 +608,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeVersion(
 ) -> jstring {
     jstr(
         &mut env,
-        "claristatus-wa-spike 0.2.0 / whatsapp-rust 0.8.0 cb80dfc",
+        "claristatus-wa-spike 0.3.0 / whatsapp-rust 0.8.0 cb80dfc",
     )
 }
 
@@ -644,42 +630,28 @@ mod tests {
 
     #[test]
     fn audience_unknown_fails_closed() {
-        assert!(audience_gate(None, &["15550000001".into()]).is_err());
-        assert!(audience_gate(Some(&action(None, &[])), &["15550000001".into()]).is_err());
-        assert!(audience_gate(
-            Some(&action(Some(EnumValue::Unknown(99)), &[])),
-            &["15550000001".into()]
-        )
-        .is_err());
-        assert!(audience_gate(
-            Some(&action(known(StatusDistributionMode::CUSTOM_LIST), &[])),
-            &["15550000001".into()]
-        )
-        .is_err());
-        assert!(audience_gate(
-            Some(&action(known(StatusDistributionMode::CLOSE_FRIENDS), &[])),
-            &["15550000001".into()]
-        )
-        .is_err());
+        assert!(audience_gate(None).is_err());
+        assert!(audience_gate(Some(&action(None, &[]))).is_err());
+        assert!(audience_gate(Some(&action(Some(EnumValue::Unknown(99)), &[]))).is_err());
+        assert!(audience_gate(Some(&action(known(StatusDistributionMode::CUSTOM_LIST), &[]))).is_err());
+        assert!(audience_gate(Some(&action(known(StatusDistributionMode::CLOSE_FRIENDS), &[]))).is_err());
     }
 
     #[test]
-    fn audience_allow_and_deny_enforced_on_user_part() {
+    fn recipients_derived_from_allow_list_only() {
         let allow = action(
             known(StatusDistributionMode::ALLOW_LIST),
-            &["15550000001@s.whatsapp.net"],
+            &["15550000001@s.whatsapp.net", "15550000001@s.whatsapp.net"],
         );
-        assert!(audience_gate(Some(&allow), &["15550000001".into()]).is_ok());
-        assert!(audience_gate(Some(&allow), &["15550000002".into()]).is_err());
-        let deny = action(
-            known(StatusDistributionMode::DENY_LIST),
-            &["15550000002@s.whatsapp.net"],
-        );
-        assert!(audience_gate(Some(&deny), &["15550000001".into()]).is_ok());
-        assert!(audience_gate(Some(&deny), &["15550000002".into()]).is_err());
+        let (_, recipients) = audience_gate(Some(&allow)).unwrap();
+        assert_eq!(recipients, vec!["15550000001".to_string()]);
+        let empty_allow = action(known(StatusDistributionMode::ALLOW_LIST), &[]);
+        assert!(audience_gate(Some(&empty_allow)).is_err());
+        // Contacts/deny recipient sets unproven: fail closed.
+        let deny = action(known(StatusDistributionMode::DENY_LIST), &["15550000002@s.whatsapp.net"]);
+        assert!(audience_gate(Some(&deny)).is_err());
         let contacts = action(known(StatusDistributionMode::CONTACTS), &[]);
-        assert!(audience_gate(Some(&contacts), &["15550000001".into()]).is_ok());
-        assert!(audience_gate(Some(&contacts), &[]).is_err());
+        assert!(audience_gate(Some(&contacts)).is_err());
     }
 
     #[test]

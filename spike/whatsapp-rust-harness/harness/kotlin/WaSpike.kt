@@ -1,7 +1,7 @@
 package com.claristatus.spike
 
 /**
- * Spike-only JNI surface v2 (Friday, Rust harness side; Sophi integrates).
+ * JNI surface v3 (combined convert+post) (Friday, Rust harness side; Sophi integrates).
  * Call nativeStart from a background thread; poll nativeState() for phase
  * and nativePairCode() for the 8-digit code to show the user.
  *
@@ -49,15 +49,16 @@ object WaSpike {
     external fun nativeThumbnailInfo(thumbPath: String): String
 
     /**
-     * Blocking: call off the main thread. recipientsCsv: phone digits.
-     * thumbPath is REQUIRED and must be a valid JPEG.
-     * Audience gate is fail-closed in native (unknown/custom/close-friends
-     * mode, allow-list outsider, or deny-list insider all refuse).
+     * Blocking: call off the main thread. No recipients argument: native
+     * derives them from the observed audience (allow_list only proven;
+     * contacts/deny/unknown/custom/close-friends all refuse fail-closed).
+     * App supplies path/thumb/duration/width/height from the encode
+     * result; thumbPath is REQUIRED and must be a valid JPEG.
      * Evidence proves upload bytes as-is only; quality needs
      * received-file numbers from Bani's phone test.
      */
     external fun nativePostVideoStatus(
         path: String, thumbPath: String, durationS: Int, caption: String,
-        recipientsCsv: String, width: Int, height: Int
+        width: Int, height: Int
     ): String
 }

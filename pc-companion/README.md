@@ -2,7 +2,7 @@
 
 A modern desktop application built with Electron and [Baileys](https://github.com/WhiskeySockets/Baileys) (WhatsApp Web Multi-Device protocol).
 
-It allows the **ClariStatus Android App** to upload compressed videos directly to your **WhatsApp Status in true 1080p Full HD (1152 × 1920 @ 4.1 Mbps)** over your local Wi-Fi network, completely bypassing Android's mobile compression limits.
+It allows the **ClariStatus Android App** to upload compressed videos in **true 1080p Full HD (1152 × 1920 @ 3.2 Mbps)** over your local Wi-Fi network, completely bypassing Android's mobile compression limits. The video is delivered to your WhatsApp chat; forward it to **My Status** from there to post it at full quality.
 
 ---
 
@@ -12,6 +12,8 @@ It allows the **ClariStatus Android App** to upload compressed videos directly t
 * **📱 Visual QR Code Pairing**: Scan the dynamic QR code cleanly on screen—no messy terminal windows.
 * **📡 Zero-Config Wi-Fi Auto-Discovery**: Built-in UDP beacon automatically announces the companion to your phone. **Zero IP typing required!**
 * **🔔 Windows System Tray**: Minimizes quietly to the system tray and runs in the background.
+* **📍 Correct IP display**: Link-local (`169.254.x.x`) addresses are excluded and private LAN/hotspot ranges are preferred (192.168 → 10 → 172.16/12); `GET /status` returns the ranked `localIps` list as well as the chosen `localIp`.
+* **✅ Recipient verification**: The target number is checked with WhatsApp before sending, with a plain-language error if it does not appear to be on WhatsApp. The Android app also validates the number (country code + number) before it reaches the companion.
 * **⚡ Native Notifications**: Pops up a Windows notification whenever a 1080p video is received from your phone.
 
 ---
@@ -54,7 +56,7 @@ Thanks to **UDP Auto-Discovery**:
 2. On your phone, compress any video under 30 seconds and tap **1080p**.
 3. ClariStatus Android immediately finds your PC:
    > **🟢 Connected to: Your-PC-Name (192.168.1.5)**
-4. Tap **Send to Status**. Within seconds, your 1080p Full HD video will be live on your WhatsApp Status!
+4. Tap **Send via PC Companion**. The app waits for confirmed delivery; the 1080p video then appears in your WhatsApp chat — forward it to **My Status** to post it.
 
 ---
 
@@ -74,4 +76,4 @@ Thanks to **UDP Auto-Discovery**:
 
 * **100% Local**: Runs strictly on your Local Area Network (LAN). No cloud servers, proxies, or analytics.
 * **Direct Socket**: Videos travel directly from your phone to your PC over Wi-Fi, and from your PC to WhatsApp servers via official encrypted WebSockets.
-* **Credentials Protected**: Session keys in `auth_info/` never leave your computer and are excluded from git.
+* **Credentials Protected**: Session keys never leave your computer and are excluded from git. The desktop companion stores them in `%APPDATA%/ClariStatusCompanion/auth_info` on Windows (or `pc-companion/.claristatus_data/auth_info` elsewhere); the standalone `send-hd.js` CLI instead uses an `auth_info/` folder in the current working directory.

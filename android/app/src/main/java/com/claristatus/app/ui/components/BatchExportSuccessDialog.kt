@@ -40,6 +40,8 @@ fun BatchExportSuccessDialog(
     // Per-part delivered state (UI pack C3), backed by ViewModel state
     // so it survives dismissal/reopen. Only delivered parts return true.
     isPartSent: (File) -> Boolean = { false },
+    // Combined build: post all parts in order via the on-phone Rust core.
+    onPostAllViaRust: () -> Unit,
     onDone: () -> Unit
 ) {
     val totalSizeMb = batchState.totalSizeMb
@@ -237,6 +239,22 @@ fun BatchExportSuccessDialog(
                             }
                         }
                     }
+                }
+
+                // On-phone route (combined build): all parts, in order.
+                Button(
+                    onClick = onPostAllViaRust,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ObsidianCard,
+                        contentColor = EmeraldPrimary
+                    ),
+                    border = BorderStroke(1.dp, EmeraldPrimary)
+                ) {
+                    Text(text = "Post all parts to WhatsApp Status (on-phone)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
 
                 // Actions Bottom (Share All removed per user request)

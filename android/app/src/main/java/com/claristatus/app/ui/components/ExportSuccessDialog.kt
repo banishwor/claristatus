@@ -33,6 +33,8 @@ fun ExportSuccessDialog(
     // Opens the companion send dialog, whose state lives in the
     // ViewModel so it survives rotation (UI pack B1).
     onSendViaCompanion: () -> Unit,
+    // Combined build: post directly via the on-phone Rust core.
+    onPostViaRust: () -> Unit,
     onDone: () -> Unit
 ) {
     val originalSizeMb = originalSizeBytes / (1024.0f * 1024.0f)
@@ -237,6 +239,22 @@ fun ExportSuccessDialog(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(text = stringResource(R.string.quality_720p), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
+                }
+
+                // On-phone route (combined build), alongside PC/phone.
+                Button(
+                    onClick = onPostViaRust,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ObsidianCard,
+                        contentColor = EmeraldPrimary
+                    ),
+                    border = BorderStroke(1.dp, EmeraldPrimary)
+                ) {
+                    Text(text = "Post to WhatsApp Status (on-phone)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
 
                 // Compress Another Button

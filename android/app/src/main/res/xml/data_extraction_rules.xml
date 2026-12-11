@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Backup/transfer exclusion for the on-phone WhatsApp session DB
+  (API 31+). The session is a linked-device identity: restoring it on
+  another device would clone that identity, so it must never leave
+  this device via cloud backup or device-to-device transfer. The rest
+  of the app's data backs up normally — this replaces the spike
+  build's wholesale allowBackup=false now that the combined build is
+  the main debug app. Sidecar files listed individually: backup rule
+  paths do not support wildcards.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="wa-spike-session.db" />
+        <exclude domain="file" path="wa-spike-session.db-wal" />
+        <exclude domain="file" path="wa-spike-session.db-shm" />
+        <exclude domain="file" path="wa-spike-session.db-journal" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="wa-spike-session.db" />
+        <exclude domain="file" path="wa-spike-session.db-wal" />
+        <exclude domain="file" path="wa-spike-session.db-shm" />
+        <exclude domain="file" path="wa-spike-session.db-journal" />
+    </device-transfer>
+</data-extraction-rules>

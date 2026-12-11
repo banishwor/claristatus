@@ -32,7 +32,16 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            applicationIdSuffix = ".debug"
+            // Combined test build gets its own package identity so it
+            // installs alongside both the real app and the spike build
+            // without clobbering either. arm64-only so the whatsapp-rust
+            // .so in src/debug/jniLibs/arm64-v8a is the only native lib
+            // packaged.
+            applicationIdSuffix = ".combined"
+            versionNameSuffix = "-combined-test"
+            ndk {
+                abiFilters += "arm64-v8a"
+            }
         }
     }
 

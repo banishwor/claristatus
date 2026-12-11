@@ -1,22 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Debug-only manifest overlay for the whatsapp-rust spike.
-  Nothing in src/debug ships in release builds.
-
-  allowBackup=false (debug variant only): the spike session DB lives in
-  app-private filesDir and must never leave the device via cloud backup or
-  device-to-device transfer — a restored session is a cloned identity.
-  Disabling backup for the whole debug variant is the simplest spike-grade
-  guarantee; it also covers sqlite -wal/-shm sidecar files that a
-  file-level exclusion list could miss. Revisit with dataExtractionRules
-  if/when this leaves spike status.
+  Debug-only manifest overlay. Nothing in src/debug ships in release
+  builds. The combined test build is labelled distinctly and gets its
+  own package identity (.combined suffix in build.gradle.kts) so it
+  installs alongside the real app and the spike build. Backup is no
+  longer disabled wholesale: the session DB is excluded by the
+  res/xml backup rules in src/main instead.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
     <application
-        android:allowBackup="false"
-        tools:replace="android:allowBackup">
+        android:label="ClariStatus Combined Test"
+        tools:replace="android:label">
 
         <activity
             android:name="com.claristatus.spike.SpikeActivity"

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Pre-API-31 equivalent of data_extraction_rules.xml: keep the
+  on-phone WhatsApp session DB (and sqlite sidecars) out of Auto
+  Backup. See data_extraction_rules.xml for the reasoning.
+-->
+<full-backup-content>
+    <exclude domain="file" path="wa-spike-session.db" />
+    <exclude domain="file" path="wa-spike-session.db-wal" />
+    <exclude domain="file" path="wa-spike-session.db-shm" />
+    <exclude domain="file" path="wa-spike-session.db-journal" />
+</full-backup-content>

@@ -86,6 +86,8 @@ class MainActivity : ComponentActivity() {
                 val isCompanionSendInFlight by viewModel.isCompanionSendInFlight.collectAsState()
                 val companionSendUiState by viewModel.companionSendUiState.collectAsState()
                 val companionSentFileKeys by viewModel.companionSentFileKeys.collectAsState()
+                // Combined build: parts queued for on-phone Rust posting.
+                var rustPostParts by remember { mutableStateOf<List<RustPostPart>?>(null) }
 
                 val photoPickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.PickVisualMedia()
@@ -490,6 +492,16 @@ class MainActivity : ComponentActivity() {
                                         }
                                     },
                                     isPartSent = { file -> viewModel.companionFileKey(file) in companionSentFileKeys },
+                                    onPostAllViaRust = {
+                                        val (w, h) = com.claristatus.app.domain.TargetConfigResolver
+                                            .calculateTargetDimensions(0, 0, state.preset.maxEdge)
+                                        rustPostParts = state.completedParts
+                                            .mapNotNull { segment ->
+                                                segment.outputFile?.let { file ->
+                                                    RustPostPart(file, segment.trimRange.durationMs, w, h)
+                                                }
+                                            }
+                                    },
                                     onDone = { viewModel.reset() }
                                 )
                             }
@@ -503,6 +515,13 @@ class MainActivity : ComponentActivity() {
                                             file = state.outputFile,
                                             initialIp = com.claristatus.app.domain.CompanionClient.getServerIp(context),
                                             initialPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context)
+                                        )
+                                    },
+                                    onPostViaRust = {
+                                        val (w, h) = com.claristatus.app.domain.TargetConfigResolver
+                                            .calculateTargetDimensions(0, 0, state.preset.maxEdge)
+                                        rustPostParts = listOf(
+                                            RustPostPart(state.outputFile, state.durationMs, w, h)
                                         )
                                     },
                                     onDone = { viewModel.reset() }
@@ -553,6 +572,13 @@ class MainActivity : ComponentActivity() {
                 // ViewModel state, not from the success dialogs, so
                 // rotation mid-send recreates it onto the in-flight
                 // send with its outcome still to come.
+                rustPostParts?.let { parts ->
+                    RustPostDialog(
+                        parts = parts,
+                        onDismiss = { rustPostParts = null }
+                    )
+                }
+
                 companionSendUiState?.let { sendState ->
                     CompanionSendDialog(
                         state = sendState,

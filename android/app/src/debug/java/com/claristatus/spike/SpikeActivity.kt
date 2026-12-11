@@ -118,7 +118,6 @@ private fun SpikeScreen() {
     var videoPath by remember { mutableStateOf("") }
     var thumbPath by remember { mutableStateOf("") }
     var thumbInfo by remember { mutableStateOf("") }
-    var recipientsCsv by remember { mutableStateOf("") }
     var width by remember { mutableStateOf("1152") }
     var height by remember { mutableStateOf("1920") }
     var durationS by remember { mutableStateOf("") }
@@ -310,13 +309,6 @@ private fun SpikeScreen() {
         }
         if (thumbInfo.isNotEmpty()) MonoText("thumbnail: $thumbInfo")
 
-        OutlinedTextField(
-            value = recipientsCsv,
-            onValueChange = { recipientsCsv = it },
-            label = { Text("Recipients CSV (phone digits, explicit list)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             NumberField(width, { width = it }, "Width", Modifier.weight(1f))
             NumberField(height, { height = it }, "Height", Modifier.weight(1f))
@@ -341,7 +333,6 @@ private fun SpikeScreen() {
                                 thumbPath,
                                 durationS.toIntOrNull() ?: 0,
                                 caption,
-                                recipientsCsv,
                                 width.toIntOrNull() ?: 0,
                                 height.toIntOrNull() ?: 0
                             )
@@ -353,7 +344,6 @@ private fun SpikeScreen() {
             },
             enabled = !libMissing && !posting &&
                 videoPath.isNotEmpty() && thumbPath.isNotEmpty() &&
-                recipientsCsv.isNotEmpty() &&
                 (durationS.toIntOrNull() ?: 0) > 0 &&
                 (width.toIntOrNull() ?: 0) > 0 &&
                 (height.toIntOrNull() ?: 0) > 0

@@ -30,7 +30,7 @@ graph TD
     C -->|"30s–60s Clips (720p HD)"| E["Transcode to 768 × 1280 @ 2.2 Mbps"]
     D --> F["💻 Tap 'Send via PC Companion' (LAN / Hotspot)"]
     F --> G["WhatsApp Web Multi-Device Socket"]
-    G --> H["🌟 WhatsApp CDN Full 1080p FHD Status!"]
+    G --> H["💬 Delivered to your WhatsApp chat — forward to My Status for full 1080p FHD"]
     E --> I["📱 Tap '720p' (Phone Direct 2-Step)"]
     I --> J["Send to Own Chat in HD → Forward to Status"]
     J --> K["✨ Crystal Clear 720p HD Status!"]
@@ -66,12 +66,17 @@ graph TD
   * Multi-interface UDP broadcast (`port 3001`) + parallel HTTP subnet sweep (`port 3000`) automatically locates your PC Companion on both home Wi-Fi and Mobile Hotspot (`192.168.43.x`).
   * Built-in Mobile Hotspot troubleshooting guide inside the send dialog to bypass router AP/Client Isolation.
 * **⚡ Hardware Accelerated & 100% Offline**: Uses AndroidX Media3 Transformer and native `MediaCodec` inside a foreground service.
+* **🌑 Dark-only theme**: The Android app always uses its dark Obsidian theme; there is no light theme.
+* **☎️ WhatsApp number validation**: The companion send dialog checks the recipient number before sending — enter the country code plus number (for example `919876543210`); malformed numbers are flagged inline, and a 10-digit number warns that the country code looks missing.
+* **📍 PC address follows discovery**: When discovery finds the PC at a new address, the dialog's PC IP field updates to match — unless you have hand-edited the field, in which case your typed address is left untouched.
 
 ### 💻 PC Companion (`pc-companion/`)
 * **🖥️ Obsidian Desktop GUI**: Frameless Electron app with live QR pairing, linked WhatsApp status pill, and system tray minimization.
 * **📊 Real-Time Transfer Progress**: Live streaming progress bar, MB counter, and audio chime + Windows desktop notifications when statuses are delivered.
 * **📡 UDP Discovery Beacon**: Broadcasts local presence on `port 3001` and listens for incoming 1080p uploads on `port 3000`.
-* **🔒 Private & Local**: Runs strictly on your local network using `@whiskeysockets/baileys`. Session credentials stay in `%APPDATA%/ClariStatusCompanion/auth_info`.
+* **🔒 Private & Local**: Runs strictly on your local network using `@whiskeysockets/baileys` **7.x** (required — older 6.x releases fail every send with a raw `bad-request` error since WhatsApp's LID identity migration; run `npm install` to pick up the pinned version). On Windows, session credentials stay in `%APPDATA%/ClariStatusCompanion/auth_info` (elsewhere, in `pc-companion/.claristatus_data/auth_info`).
+* **📍 Correct IP display**: The companion excludes link-local (`169.254.x.x`) addresses and prefers private LAN/hotspot ranges (192.168 → 10 → 172.16/12) when showing its address; `GET /status` also returns the full ranked `localIps` list.
+* **✅ Recipient verification**: Before sending, the companion checks whether the target number is on WhatsApp and reports a plain-language error if it is not, instead of a raw protocol error.
 
 ---
 
@@ -129,7 +134,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ### 2. Run the PC Companion (For 1080p Uploads)
-**Prerequisites:** Node.js 18+ (or download the portable Windows `.exe` from Releases).
+**Prerequisites:** Node.js 18+ (or download the portable Windows `.exe` from Releases). The companion requires `@whiskeysockets/baileys` **7.x**, pinned in `package.json` — do not downgrade to 6.x, which fails sends with `bad-request`.
 
 ```bash
 cd pc-companion
@@ -148,7 +153,10 @@ npm run dist
 1. Launch the PC Companion and scan the QR code in WhatsApp (**Linked Devices** $\rightarrow$ **Link a Device**).
 2. Ensure your phone and PC are on the **same Wi-Fi network** (or connect your PC to your phone's **Mobile Hotspot** if your home router enables AP/Client Isolation).
 3. In **ClariStatus** on Android, select a video, choose your framing/quality, and compress.
-4. Tap **Send via PC Companion** — the app auto-scans your Wi-Fi/Hotspot, detects your PC, and delivers the 1080p video directly to your WhatsApp Status.
+4. Tap **Send via PC Companion** — the app auto-scans your Wi-Fi/Hotspot, detects your PC (the PC IP field follows discovery unless you hand-edit it), and checks the recipient number (country code + number) before sending.
+5. The companion replies as soon as it has received the video and the app waits for confirmed WhatsApp delivery. The video arrives in your WhatsApp chat — open WhatsApp, tap **Forward**, and choose **My Status** to post it at full 1080p quality.
+
+> **Note on send persistence:** on current `main`, a pending companion send is held in memory only, so if Android kills the app mid-send, relaunching loses track of that send and re-sending could duplicate the video. Persisting the pending send across process death is implemented in PR #14, which is still pending review/merge — until it lands, check WhatsApp before re-sending after the app was killed mid-send.
 
 ---
 

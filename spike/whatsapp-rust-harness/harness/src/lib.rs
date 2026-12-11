@@ -89,6 +89,13 @@ impl Shared {
 struct State {
     runtime: tokio::runtime::Runtime,
     client: Option<Arc<Client>>,
+    // MUST stay alive for as long as the bot should run: dropping the
+    // BotHandle aborts the bot task and cancels builder callback delivery
+    // (upstream #[must_use] contract). v0.2.0 dropped it at the end of
+    // nativeStart, so the connection died instantly and the phone test sat
+    // at phase=starting with no pair code and no error. Never drop this
+    // except when replacing the whole State on a fresh nativeStart.
+    _handle: Option<BotHandle>,
     shared: Arc<Mutex<Shared>>,
 }
 static STATE: OnceLock<Mutex<Option<State>>> = OnceLock::new();
@@ -356,13 +363,16 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeStart(
             .await
             .map_err(|e| anyhow::anyhow!("build: {e}"))?;
         let handle = bot.spawn();
-        Ok::<_, anyhow::Error>(handle.client())
+        let client = handle.client();
+        // Return the handle too: the caller retains it in State (see above).
+        Ok::<_, anyhow::Error>((client, handle))
     });
     match result {
-        Ok(client) => {
+        Ok((client, handle)) => {
             *state().lock().unwrap() = Some(State {
                 runtime,
                 client: Some(client),
+                _handle: Some(handle),
                 shared,
             });
             jstr(&mut env, "ok")
@@ -622,7 +632,7 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeVersion(
 ) -> jstring {
     jstr(
         &mut env,
-        "claristatus-wa-spike 0.2.0 / whatsapp-rust 0.8.0 cb80dfc",
+        "claristatus-wa-spike 0.2.1 / whatsapp-rust 0.8.0 cb80dfc",
     )
 }
 

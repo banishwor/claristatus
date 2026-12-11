@@ -24,6 +24,10 @@ jobs:
           cd spike/whatsapp-rust-harness/whatsapp-rust
           git checkout cb80dfc
 
+      - name: Cargo test harness (verify-pr29 only)
+        working-directory: spike/whatsapp-rust-harness/harness
+        run: cargo test --locked
+
       - name: Install Rust Android target
         run: |
           rustup target add aarch64-linux-android

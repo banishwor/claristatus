@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -94,19 +95,31 @@ fun CapCraftHome(
                     onSuccess = {
                         val current = editor
                         if (current == null) {
-                            HomeScreen(
-                                shared = emptyList(),
-                                consumeShared = {},
-                                open = { path, incoming, then ->
-                                    editor = Triple(path, incoming, then)
+                            // The top bar is in-flow, not an overlay: its
+                            // space is reserved above every tab, so it can
+                            // never cover the Projects filters or the Me
+                            // tab's first row. HomeScreen does not expose
+                            // its tab, so reserving space on all tabs is
+                            // the app-side way to keep them uncovered.
+                            Column(Modifier.fillMaxSize()) {
+                                HomeTopBar(
+                                    isLoadingMetadata = isLoadingMetadata,
+                                    onQuickConvert = onQuickConvert
+                                )
+                                Box(
+                                    Modifier.weight(1f).fillMaxWidth()
+                                        .consumeWindowInsets(WindowInsets.statusBars)
+                                ) {
+                                    HomeScreen(
+                                        shared = emptyList(),
+                                        consumeShared = {},
+                                        open = { path, incoming, then ->
+                                            editor = Triple(path, incoming, then)
+                                        }
+                                    )
+                                    MediaPickerHost()
                                 }
-                            )
-                            MediaPickerHost()
-                            HomeTopBar(
-                                isLoadingMetadata = isLoadingMetadata,
-                                onQuickConvert = onQuickConvert,
-                                modifier = Modifier.align(Alignment.TopStart)
-                            )
+                            }
                         } else {
                             EditorScreen(
                                 path = current.first,
@@ -119,19 +132,24 @@ fun CapCraftHome(
                     },
                     onFailure = {
                         // Editor engine failed: Quick Convert must not be
-                        // blocked by editing, so keep it reachable.
-                        Column(
-                            Modifier.fillMaxSize().padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                "The editor could not start. Quick Convert still works.",
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Bold
+                        // blocked by editing, and Settings (linking,
+                        // licences) stays reachable too — the same top
+                        // bar carries both.
+                        Column(Modifier.fillMaxSize()) {
+                            HomeTopBar(
+                                isLoadingMetadata = isLoadingMetadata,
+                                onQuickConvert = onQuickConvert
                             )
-                            Spacer(Modifier.height(16.dp))
-                            QuickConvertButton(isLoadingMetadata, onQuickConvert)
+                            Box(
+                                Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "The editor could not start. Quick Convert still works.",
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 )
@@ -143,11 +161,18 @@ fun CapCraftHome(
 private val AccentCyan = Color(0xFF00CAE0)
 
 @Composable
-private fun QuickConvertButton(isLoadingMetadata: Boolean, onQuickConvert: () -> Unit) {
+private fun QuickConvertButton(
+    isLoadingMetadata: Boolean,
+    onQuickConvert: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Button(
         onClick = onQuickConvert,
         enabled = !isLoadingMetadata,
-        modifier = Modifier.height(56.dp),
+        modifier = modifier.height(56.dp),
+        // Slimmer than the default 24dp sides so the label keeps room
+        // in a weighted slot on a 360dp screen at font-scale 1.3.
+        contentPadding = PaddingValues(horizontal = 10.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = AccentCyan,
             contentColor = Color.Black
@@ -158,14 +183,26 @@ private fun QuickConvertButton(isLoadingMetadata: Boolean, onQuickConvert: () ->
             CircularProgressIndicator(
                 color = Color.Black,
                 strokeWidth = 2.dp,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(18.dp)
             )
-            Spacer(Modifier.width(8.dp))
-            Text("Reading video…", fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "Reading video…",
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         } else {
-            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Quick Convert", fontWeight = FontWeight.Bold)
+            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "Quick Convert",
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -181,16 +218,25 @@ private fun HomeTopBar(
     var showPairing by remember { mutableStateOf(false) }
     val phase = rememberWhatsAppPhase()
 
+    // Weighted slots + single-line ellipsis: Quick Convert, the chip
+    // and the gear all stay fully on screen and tappable at 360dp
+    // wide and font-scale 1.3; only label text may ellipsize.
     Row(
         modifier = modifier
+            .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 16.dp, top = 56.dp, end = 64.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        QuickConvertButton(isLoadingMetadata, onQuickConvert)
+        QuickConvertButton(
+            isLoadingMetadata,
+            onQuickConvert,
+            modifier = Modifier.weight(1.3f)
+        )
         WhatsAppChip(
             phase = phase,
+            modifier = Modifier.weight(1f),
             onClick = {
                 // Connected: linking/logout lives in Settings.
                 // Anything else: straight to linking.
@@ -230,28 +276,38 @@ private fun HomeTopBar(
 }
 
 @Composable
-private fun WhatsAppChip(phase: String, onClick: () -> Unit) {
-    val (label, dot) = when (phase) {
-        "connected" -> "WhatsApp connected" to EmeraldPrimary
-        "pair-code-pending" -> "Pairing code waiting" to WarningYellow
-        "starting", "disconnected" -> "WhatsApp resuming…" to WarningYellow
+private fun WhatsAppChip(phase: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    // Short visible labels so the chip fits its weighted slot; the
+    // full state stays as the accessibility description.
+    val (label, fullLabel, dot) = when (phase) {
+        "connected" -> Triple("Connected", "WhatsApp connected", EmeraldPrimary)
+        "pair-code-pending" -> Triple("Pairing…", "Pairing code waiting", WarningYellow)
+        "starting", "disconnected" -> Triple("Resuming…", "WhatsApp resuming", WarningYellow)
         "logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error" ->
-            "Link WhatsApp" to ErrorRed
-        else -> "Link WhatsApp" to TextSecondary
+            Triple("Link WhatsApp", "Link WhatsApp", ErrorRed)
+        else -> Triple("Link WhatsApp", "Link WhatsApp", TextSecondary)
     }
     Surface(
         color = ObsidianCard,
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, ObsidianBorder),
-        modifier = Modifier.height(56.dp).clickable(onClick = onClick)
+        modifier = modifier.height(56.dp)
+            .clickable(onClickLabel = fullLabel, onClick = onClick)
     ) {
         Row(
-            Modifier.padding(horizontal = 14.dp),
+            Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Surface(color = dot, shape = RoundedCornerShape(5.dp), modifier = Modifier.size(10.dp)) {}
-            Text(label, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Surface(color = dot, shape = RoundedCornerShape(4.dp), modifier = Modifier.size(8.dp)) {}
+            Text(
+                label,
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -383,8 +439,11 @@ private fun LicencesPage(onBack: () -> Unit) {
             Text(
                 name,
                 color = AccentCyan,
-                modifier = Modifier.fillMaxWidth().clickable { selected = name }
-                    .padding(vertical = 8.dp)
+                modifier = Modifier.fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable { selected = name }
+                    .padding(vertical = 12.dp)
+                    .wrapContentHeight(Alignment.CenterVertically)
             )
         }
     } else {

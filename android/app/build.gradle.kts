@@ -5,6 +5,15 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Native ABIs to package, driven by the same property :capcraft builds
+// for (default arm64-v8a = shipped phone build). The emulator workflow
+// passes -Pcapcraft.abis=x86_64 so the APK carries x86_64 native libs
+// the x86_64 AVD can load; without this the app-level filter below
+// would strip them and install would fail with NO_MATCHING_ABIS.
+val nativeAbis: List<String> =
+    providers.gradleProperty("capcraft.abis").getOrElse("arm64-v8a")
+        .split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
 android {
     namespace = "com.claristatus.app"
     compileSdk = 37
@@ -39,8 +48,9 @@ android {
         release {
             isMinifyEnabled = false
             ndk {
-                // CapCraft engine + whatsapp-rust .so are arm64-v8a only.
-                abiFilters += "arm64-v8a"
+                // CapCraft engine + whatsapp-rust .so are arm64-v8a only
+                // in shipped builds (nativeAbis defaults to arm64-v8a).
+                abiFilters += nativeAbis
             }
             signingConfig = if (!System.getenv("CLARISTATUS_KEYSTORE_PATH").isNullOrBlank())
                 signingConfigs.getByName("persistent") else signingConfigs.getByName("debug")
@@ -62,7 +72,7 @@ android {
             applicationIdSuffix = ".combined"
             versionNameSuffix = "-combined-test"
             ndk {
-                abiFilters += "arm64-v8a"
+                abiFilters += nativeAbis
             }
         }
     }

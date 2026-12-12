@@ -19,6 +19,36 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT) : 3000;
+// Bind address: own-PC LAN mode listens on all interfaces so the phone can
+// reach it. Hosted mode should sit behind a tunnel/reverse proxy on the same
+// machine, so it binds loopback only (BIND=127.0.0.1) and is never directly
+// exposed.
+const BIND = process.env.BIND || '0.0.0.0';
+// Hosted mode (companion running on a server, not the user's PC): pairing
+// token auth is mandatory and LAN discovery is off. Enabled by HOSTED=1 or
+// by setting PAIRING_TOKEN. Own-PC mode without a token keeps the old
+// unauthenticated LAN behaviour for compatibility — acceptable only on a
+// trusted home network; setting PAIRING_TOKEN turns auth on there too.
+const PAIRING_TOKEN = process.env.PAIRING_TOKEN || '';
+const HOSTED = process.env.HOSTED === '1' || PAIRING_TOKEN.length > 0;
+if (HOSTED && !PAIRING_TOKEN) {
+    console.error('[Companion] HOSTED=1 requires PAIRING_TOKEN. Refusing to start unauthenticated.');
+    process.exit(1);
+}
+
+function tokenMatches(provided) {
+    if (!PAIRING_TOKEN || !provided) return false;
+    const a = Buffer.from(String(provided));
+    const b = Buffer.from(PAIRING_TOKEN);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function requirePairingToken(req, res, next) {
+    if (!PAIRING_TOKEN) return next();
+    const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (tokenMatches(req.headers['x-pairing-token']) || tokenMatches(bearer)) return next();
+    return res.status(401).json({ error: 'Pairing token required or incorrect.' });
+}
 
 const USER_DATA_DIR = process.env.APPDATA 
     ? path.join(process.env.APPDATA, 'ClariStatusCompanion') 
@@ -345,6 +375,17 @@ export function startCompanionServer(callbacks = {}) {
     app.use(cors());
     app.use(express.json());
 
+    // Health: the only unauthenticated endpoint. Deliberately minimal —
+    // no phone number, no QR, no connection detail.
+    app.get('/health', (req, res) => {
+        res.json({ status: 'ok', service: 'ClariStatus-Companion', hosted: HOSTED });
+    });
+
+    // Everything below requires the pairing token when one is configured
+    // (always in hosted mode): /status leaks the linked number and /qr
+    // serves the WhatsApp pairing QR, so neither may be open.
+    app.use(requirePairingToken);
+
     // Status endpoint for phone
     app.get('/status', (req, res) => {
         res.json(getCompanionStatus());
@@ -600,11 +641,19 @@ export function startCompanionServer(callbacks = {}) {
     });
 
     const localIps = getLocalIpAddresses();
-    const serverInstance = app.listen(PORT, '0.0.0.0', () => {
-        console.log(`[Companion] Server running on http://${localIps[0] || '127.0.0.1'}:${PORT}` +
-            (localIps.length > 1 ? ` (also reachable on: ${localIps.slice(1).join(', ')})` : ''));
+    const serverInstance = app.listen(PORT, BIND, () => {
+        console.log(`[Companion] Server running on http://${BIND}:${PORT}` +
+            (HOSTED ? ' (hosted mode: pairing token required, discovery off)' :
+                (localIps.length > 1 ? ` (also reachable on: ${localIps.slice(1).join(', ')})` : '')));
         startWhatsAppClient();
-        startDiscoveryService({ port: PORT, getStatus: getCompanionStatus });
+        // LAN discovery broadcast is own-PC only; hosted mode is reached at
+        // a fixed address and must not announce itself on a network.
+        if (!HOSTED) startDiscoveryService({ port: PORT, getStatus: getCompanionStatus });
+    });
+    serverInstance.on('error', (err) => {
+        console.error(`[Companion] Could not listen on ${BIND}:${PORT}: ${err.message}` +
+            (err.code === 'EADDRINUSE' ? ' — another companion instance is probably already running.' : ''));
+        process.exitCode = 1;
     });
 
     return {

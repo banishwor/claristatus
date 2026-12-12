@@ -60,7 +60,34 @@ Thanks to **UDP Auto-Discovery**:
 
 ---
 
+## ☁️ Hosted Mode (companion on a server, no PC needed)
+
+The same companion can run headless on a server you control, so the phone can
+reach it from anywhere (own-PC mode above keeps working unchanged):
+
+```bash
+HOSTED=1 PAIRING_TOKEN=<long-random-token> BIND=127.0.0.1 PORT=3000 npm run server
+```
+
+* **Pairing token required.** In hosted mode the server refuses to start
+  without `PAIRING_TOKEN`. Every endpoint except `GET /health` then requires
+  the token, sent as `x-pairing-token: <token>` or `Authorization: Bearer
+  <token>` — `/status` reveals the linked number and `/qr` serves the
+  WhatsApp pairing QR, so neither may be open. Setting `PAIRING_TOKEN` on
+  own-PC mode turns the same auth on there.
+* **Loopback bind.** Hosted mode should bind `127.0.0.1` and be reached only
+  through a private tunnel/reverse proxy (e.g. Tailscale on a host that
+  accepts inbound tailnet connections, or an HTTPS tunnel) — never expose
+  the port directly to the internet.
+* **No LAN discovery** in hosted mode; the phone uses the fixed hosted
+  address + token.
+* WhatsApp pairing is the same one-time QR scan (`GET /qr` with the token).
+
+---
+
 ## 📡 HTTP API (for the Android app)
+
+* `GET /health` — minimal liveness, the only unauthenticated endpoint.
 
 * `GET /status` — companion + WhatsApp connection state.
 * `GET /qr` — current pairing QR (if any).

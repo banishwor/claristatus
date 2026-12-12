@@ -12,14 +12,31 @@ name: Android Emulator UI Check
 # picker screen and the system photo picker; the walk also makes one
 # best-effort attempt at the editor with a generated test clip and
 # logs plainly if it cannot get there.
+#
+# Native build: since CapCraft landed as a library module, ANY Gradle
+# compile (unit tests included — the UniFFI bindings are generated
+# from the built .so) runs :capcraft:cargoBuildDebug, so this job
+# needs the same native toolchain as build-capcraft-apk.yml, retargeted
+# to the emulator: x86_64-linux-android / -Pcapcraft.abis=x86_64.
+# CapCraft's ffmpeg/sherpa/mobile-env scripts all support that target
+# explicitly ("the emulator's, never shipped"). The whatsapp-rust .so
+# stays arm64-only and absent here; WaNative guards that as LibMissing.
 
 on:
   workflow_dispatch:
 
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  GGML_NATIVE: "OFF"
+  NDK_VERSION: 29.0.14206865
+
 jobs:
   emulator-ui-check:
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    # Native build (FFmpeg + Rust release) + emulator walk; 45 was
+    # sized for the pre-CapCraft job.
+    timeout-minutes: 90
 
     steps:
       - name: Checkout repository
@@ -33,29 +50,97 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Install ffmpeg for walk test clip
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-
-      - name: Run unit tests
-        working-directory: android
-        run: bash gradlew testDebugUnitTest
-
-      - name: Build Debug APK
-        working-directory: android
-        # gradlew is committed without the executable bit in this repo.
-        run: bash gradlew assembleDebug
-
-      # The ubuntu-22.04 runner reaches the emulator step with only
-      # ~6.8 GB free, but the AVD needs ~7.4 GB to create its userdata
-      # partition. Drop preinstalled toolchains this job never uses
-      # to free 10+ GB before the emulator starts.
-      - name: Free disk space for emulator
+      # Free disk BEFORE the native build (FFmpeg/Rust need it too,
+      # not just the AVD). Deleting the runner's preinstalled NDK is
+      # safe here because NDK 29 is installed explicitly below, after
+      # this step — do not move this step after that install.
+      - name: Free disk space for native build & emulator
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk
           sudo docker image prune --all --force >/dev/null 2>&1 || true
+          df -h / | tail -1
+
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y cmake libclang-dev ffmpeg
+
+      - name: Install Rust (toolchain pinned by capcraft/src)
+        working-directory: capcraft/src
+        run: |
+          rustup toolchain install
+          rustup target add x86_64-linux-android
+          rustc --version
+
+      - name: Install cargo-ndk and the Android NDK 29
+        run: |
+          cargo install cargo-ndk --version 4.1.2 --locked
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: FFmpeg for Android x86_64 (cached)
+        id: ffmpeg
+        uses: actions/cache/restore@v4
+        with:
+          path: capcraft/src/vendor/ffmpeg/x86_64-linux-android
+          key: ffmpeg-x86_64-linux-android-${{ env.NDK_VERSION }}-${{ hashFiles('capcraft/src/scripts/ffmpeg-mobile.sh') }}
+      - name: FFmpeg for Android x86_64
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: capcraft/src/scripts/ffmpeg-mobile.sh x86_64-linux-android
+      - name: FFmpeg for Android x86_64 (save)
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: capcraft/src/vendor/ffmpeg/x86_64-linux-android
+          key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+
+      - name: sherpa-onnx for Android x86_64
+        run: capcraft/src/scripts/sherpa-mobile.sh x86_64-linux-android
+
+      # Workaround: :capcraft's CargoNdkBuild copies the sherpa/ONNX
+      # runtime libs into the APK only for arm64-v8a (hardcoded guard
+      # in the submodule), so an x86_64-only build would ship
+      # libcapcraft_android.so without its runtime dependencies.
+      # Stage them through the app's debug jniLibs instead (CI
+      # checkout only, never committed). Proper fix is per-ABI copy
+      # in banishwor/capcraft-android + pin bump; drop this step then.
+      - name: Stage sherpa x86_64 runtime libs for the APK
+        run: |
+          mkdir -p android/app/src/debug/jniLibs/x86_64
+          cp capcraft/src/vendor/sherpa-onnx/jniLibs/x86_64/*.so \
+             android/app/src/debug/jniLibs/x86_64/
+          ls -la android/app/src/debug/jniLibs/x86_64/
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: capcraft/src
+          key: claristatus-capcraft-emulator-x86_64
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests
+        working-directory: android
+        run: |
+          eval "$(../capcraft/src/scripts/mobile-env.sh x86_64-linux-android)"
+          bash gradlew testDebugUnitTest -Pcapcraft.abis=x86_64 --no-daemon
+
+      - name: Build Debug APK (x86_64 for the emulator)
+        working-directory: android
+        # gradlew is committed without the executable bit in this repo.
+        run: |
+          eval "$(../capcraft/src/scripts/mobile-env.sh x86_64-linux-android)"
+          bash gradlew assembleDebug -Pcapcraft.abis=x86_64 --no-daemon
+
+      # Fail before booting the emulator if the APK cannot carry the
+      # native engine for this ABI.
+      - name: Verify APK native libs (x86_64)
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          ls -la $APK
+          unzip -l $APK | grep -E "lib/x86_64/.*\.so"
+          unzip -l $APK | grep -q "lib/x86_64/libcapcraft_android.so" \
+            || { echo "::error::missing lib/x86_64/libcapcraft_android.so"; exit 1; }
+          unzip -l $APK | grep -E "lib/x86_64/.*(sherpa|onnxruntime).*\.so" \
+            || { echo "::error::sherpa/onnx runtime libs missing for x86_64"; exit 1; }
           df -h / | tail -1
 
       - name: Enable KVM

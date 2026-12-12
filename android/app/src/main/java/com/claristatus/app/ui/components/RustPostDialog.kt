@@ -588,3 +588,31 @@ object SessionStartGuard {
     private val mutex = Mutex()
     suspend fun <T> run(block: suspend () -> T): T = mutex.withLock { block() }
 }
+
+@Composable
+fun RecentProjectsCard() {
+    val context = LocalContext.current
+    var items by remember { mutableStateOf(com.claristatus.app.domain.RecentProjects.list(context)) }
+    var repost by remember { mutableStateOf<com.claristatus.app.domain.RecentProject?>(null) }
+    if (items.isEmpty()) return
+    Surface(color = ObsidianCard, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, ObsidianBorder),
+        modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Recent projects", color = TextPrimary, fontWeight = FontWeight.Bold)
+            items.forEach { item ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(item.label, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { repost = item }) { Text("Repost") }
+                    TextButton(onClick = {
+                        com.claristatus.app.domain.RecentProjects.delete(context, item.id)
+                        items = com.claristatus.app.domain.RecentProjects.list(context)
+                    }) { Text("Delete") }
+                }
+            }
+        }
+    }
+    repost?.let { item ->
+        val f = File(item.convertedPath)
+        RustPostDialog(parts = listOf(RustPostPart(f, 0L, 0, 0)), onDismiss = { repost = null })
+    }
+}

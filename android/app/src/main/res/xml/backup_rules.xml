@@ -9,4 +9,6 @@
     <exclude domain="file" path="wa-spike-session.db-wal" />
     <exclude domain="file" path="wa-spike-session.db-shm" />
     <exclude domain="file" path="wa-spike-session.db-journal" />
+    <exclude domain="file" path="recent/" />
+    <exclude domain="file" path="recent-projects.json" />
 </full-backup-content>

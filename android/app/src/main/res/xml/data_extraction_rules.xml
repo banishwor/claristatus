@@ -15,11 +15,11 @@
         <exclude domain="file" path="wa-spike-session.db-wal" />
         <exclude domain="file" path="wa-spike-session.db-shm" />
         <exclude domain="file" path="wa-spike-session.db-journal" />
-    </cloud-backup>
+    <exclude domain="file" path="recent/"/><exclude domain="file" path="recent-projects.json"/></cloud-backup>
     <device-transfer>
         <exclude domain="file" path="wa-spike-session.db" />
         <exclude domain="file" path="wa-spike-session.db-wal" />
         <exclude domain="file" path="wa-spike-session.db-shm" />
         <exclude domain="file" path="wa-spike-session.db-journal" />
-    </device-transfer>
+    <exclude domain="file" path="recent/"/><exclude domain="file" path="recent-projects.json"/></device-transfer>
 </data-extraction-rules>

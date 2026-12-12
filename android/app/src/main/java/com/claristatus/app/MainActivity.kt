@@ -190,6 +190,15 @@ class MainActivity : ComponentActivity() {
                     if (transcodeState !is TranscodeState.Processing) {
                         showCancelConfirm = false
                     }
+                    when (val s = transcodeState) {
+                        is TranscodeState.Success ->
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.claristatus.app.domain.RecentProjects.add(context, s.outputFile, qualityOption) }
+                        is TranscodeState.BatchSuccess ->
+                            s.completedParts.mapNotNull { it.outputFile }.forEach {
+                                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.claristatus.app.domain.RecentProjects.add(context, it, qualityOption) }
+                            }
+                        else -> {}
+                    }
                 }
 
                 BackHandler {
@@ -886,6 +895,7 @@ fun EmptyPickerScreen(
             }
         }
         com.claristatus.app.ui.components.SessionHealthCard()
+        com.claristatus.app.ui.components.RecentProjectsCard()
 
         OutlinedButton(
             onClick = onEditVideo,

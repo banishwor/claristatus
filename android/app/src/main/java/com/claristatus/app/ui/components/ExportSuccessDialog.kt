@@ -184,7 +184,23 @@ fun ExportSuccessDialog(
                     }
                 }
 
-                // Action Buttons: 1080p (PC) & 720p (Phone)
+                // Primary route: post directly to WhatsApp Status on-phone.
+                Button(
+                    onClick = onPostViaRust,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EmeraldPrimary,
+                        contentColor = ObsidianBackground
+                    ),
+                ) {
+                    Text(text = "Post to WhatsApp Status (on-phone)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+
+                // Demoted routes (Bani, 12 Dec 2026): PC Companion / share stay
+                // reachable as secondary actions, not primary.
                 if (is1080pAvailable) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -197,8 +213,8 @@ fun ExportSuccessDialog(
                                 .height(48.dp),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldPrimary,
-                                contentColor = ObsidianBackground
+                                containerColor = ObsidianCard,
+                                contentColor = TextSecondary
                             )
                         ) {
                             Icon(imageVector = Icons.Default.Computer, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -213,8 +229,8 @@ fun ExportSuccessDialog(
                                 .height(48.dp),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF2563EB),
-                                contentColor = Color.White
+                                containerColor = ObsidianCard,
+                                contentColor = TextSecondary
                             )
                         ) {
                             Icon(imageVector = Icons.Default.Smartphone, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -231,30 +247,14 @@ fun ExportSuccessDialog(
                             .height(48.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = ObsidianBackground
+                            containerColor = ObsidianCard,
+                            contentColor = TextSecondary
                         )
                     ) {
                         Icon(imageVector = Icons.Default.Smartphone, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(text = stringResource(R.string.quality_720p), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
-                }
-
-                // On-phone route (combined build), alongside PC/phone.
-                Button(
-                    onClick = onPostViaRust,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ObsidianCard,
-                        contentColor = EmeraldPrimary
-                    ),
-                    border = BorderStroke(1.dp, EmeraldPrimary)
-                ) {
-                    Text(text = "Post to WhatsApp Status (on-phone)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
 
                 // Compress Another Button

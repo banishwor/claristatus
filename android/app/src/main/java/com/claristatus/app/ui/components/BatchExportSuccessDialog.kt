@@ -206,8 +206,8 @@ fun BatchExportSuccessDialog(
                                             onClick = { if (file != null) onSendViaCompanion(segment) },
                                             enabled = !isSent,
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = EmeraldPrimary,
-                                                contentColor = ObsidianBackground
+                                                containerColor = ObsidianCard,
+                                                contentColor = TextSecondary
                                             ),
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -227,8 +227,8 @@ fun BatchExportSuccessDialog(
                                     Button(
                                         onClick = { if (file != null) targetFileFor720pPrompt = file },
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFF2563EB),
-                                            contentColor = Color.White
+                                            containerColor = ObsidianCard,
+                                            contentColor = TextSecondary
                                         ),
                                         shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -274,10 +274,9 @@ fun BatchExportSuccessDialog(
                         .height(48.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = ObsidianCard,
-                        contentColor = EmeraldPrimary
-                    ),
-                    border = BorderStroke(1.dp, EmeraldPrimary)
+                        containerColor = EmeraldPrimary,
+                        contentColor = ObsidianBackground
+                    )
                 ) {
                     Text(text = "Post all parts to WhatsApp Status (on-phone)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }

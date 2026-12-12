@@ -326,21 +326,22 @@ class MainActivity : ComponentActivity() {
                             .padding(innerPadding)
                     ) {
                         if (selectedUri == null) {
-                            // 1. Initial State: Empty / Picker Screen
-                            EmptyPickerScreen(
+                            // 1. Initial State: CapCraft home kept as-is
+                            // underneath, Quick Convert + WhatsApp chip
+                            // added on top (approved UI spec, Bani
+                            // 12 Dec 2026). Quick Convert reaches the
+                            // existing convert pipeline; editor export
+                            // hands off to it as before.
+                            CapCraftHome(
                                 isLoadingMetadata = isLoadingMetadata,
-                                qualityOption = qualityOption,
-                                onPickVideo = {
+                                onQuickConvert = {
                                     pendingCapCraftEdit = false
                                     photoPickerLauncher.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
                                     )
                                 },
-                                onEditVideo = {
-                                    pendingCapCraftEdit = true
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                                    )
+                                onEditorExported = { exportedPath ->
+                                    viewModel.onCapCraftExported(exportedPath)
                                 }
                             )
                         } else {
@@ -893,7 +894,7 @@ fun EmptyPickerScreen(
             modifier = Modifier.fillMaxWidth().height(56.dp),
             shape = RoundedCornerShape(16.dp)
         ) {
-            Text(text = "Edit with CapCraft", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(text = "Edit video", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
     }
 }

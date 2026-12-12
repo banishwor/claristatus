@@ -546,7 +546,8 @@ fun SessionHealthCard() {
     var attempts by remember { mutableStateOf(0) }
     var showPairing by remember { mutableStateOf(false) }
     var startError by remember { mutableStateOf<String?>(null) }
-    var lastConnected by remember { mutableStateOf<String?>(null) }
+    val prefs = remember { context.getSharedPreferences("rust_post", Context.MODE_PRIVATE) }
+    var lastConnected by remember { mutableStateOf(prefs.getString("last_connected", null)) }
     LaunchedEffect(Unit) {
         val sr = withContext(Dispatchers.IO) { SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } } }
         startError = when (sr) {
@@ -570,6 +571,7 @@ fun SessionHealthCard() {
             }
             if (phase == "connected") { startError = null
                 lastConnected = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
+                prefs.edit().putString("last_connected", lastConnected).apply()
             }
             delay(2_000)
         }
@@ -590,7 +592,7 @@ fun SessionHealthCard() {
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(label, color = TextPrimary, fontWeight = FontWeight.Bold)
-            if (phase in listOf("starting", "disconnected") && attempts >= 1) {
+            if ((phase in listOf("starting", "disconnected") && attempts >= 1) || phase in listOf("logged-out","pair-error","pair-code-error","pair-code-expired","connect-failure","error","not-started")) {
                 TextButton(onClick = { showPairing = true }) { Text("Link WhatsApp") }
             }
             val scope = rememberCoroutineScope()

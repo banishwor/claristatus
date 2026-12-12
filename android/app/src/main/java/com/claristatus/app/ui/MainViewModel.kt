@@ -515,7 +515,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _editError.value = "Conversion is in progress. Wait for it to finish before editing."
             return
         }
-        if (_selectedUri.value == null) return
+        // No selection is the home-editor case (approved UI spec):
+        // the export itself becomes the selection for conversion.
         viewModelScope.launch {
             val app = getApplication<Application>()
             val outputFile = File(

@@ -666,3 +666,35 @@ fun RecentProjectsCard() {
         RustPostDialog(parts = listOf(RustPostPart(f, 0L, 0, 0)), onDismiss = { repost = null })
     }
 }
+
+@Composable
+fun UpdateCard() {
+    val context = LocalContext.current
+    var status by remember { mutableStateOf<String?>(null) }
+    var apkUrl by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Column {
+        TextButton(onClick = {
+            scope.launch {
+                status = "Checking for updates…"
+                val json = withContext(Dispatchers.IO) {
+                    runCatching { java.net.URL("https://api.github.com/repos/banishwor/claristatus/releases/latest").readText() }.getOrNull()
+                }
+                if (json == null) { status = "Update check failed — try manual download"; return@launch }
+                val tag = Regex(""""tag_name"\s*:\s*"([^"]+)"""").find(json)?.groupValues?.get(1) ?: ""
+                val vc = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode.toInt() }.getOrDefault(0)
+                if (com.claristatus.app.domain.UpdateChecker.isNewer(tag, vc)) {
+                    apkUrl = com.claristatus.app.domain.UpdateChecker.apkAssetUrl(json)
+                    status = if (apkUrl != null) "Update available: $tag" else "Update found but no APK asset"
+                } else status = "Up to date"
+            }
+        }) { Text("Check for updates", color = TextPrimary) }
+        status?.let { Text(it, color = TextSecondary, fontSize = 13.sp) }
+        apkUrl?.let { url ->
+            TextButton(onClick = {
+                // Browser download + system installer prompt; never silent.
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+            }) { Text("Download update", color = TextPrimary) }
+        }
+    }
+}

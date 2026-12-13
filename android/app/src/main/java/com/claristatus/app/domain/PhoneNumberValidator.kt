@@ -16,7 +16,7 @@ enum class PhoneNumberValidation {
 
     /** True when Send may proceed (valid, or warning-only). */
     val canSend: Boolean
-        get() = this == VALID || this == MISSING_COUNTRY_CODE
+        get() = this == VALID
 
     /** True for clearly malformed input: inline error, Send disabled. */
     val isMalformed: Boolean
@@ -31,15 +31,36 @@ enum class PhoneNumberValidation {
  */
 object PhoneNumberValidator {
 
-    fun validate(rawNumber: String): PhoneNumberValidation {
-        val digits = rawNumber.filter { it.isDigit() }
-        return when {
-            digits.isEmpty() -> PhoneNumberValidation.EMPTY
-            digits.startsWith("0") -> PhoneNumberValidation.LEADING_ZERO
-            digits.length < 10 -> PhoneNumberValidation.TOO_SHORT
-            digits.length > 15 -> PhoneNumberValidation.TOO_LONG
-            digits.length == 10 -> PhoneNumberValidation.MISSING_COUNTRY_CODE
-            else -> PhoneNumberValidation.VALID
+    fun validate(rawNumber: String): PhoneNumberValidation =
+        when (val r = PhoneNormaliser.normalise(rawNumber)) {
+            is NormalisedPhone.Ok -> PhoneNumberValidation.VALID
+            is NormalisedPhone.Reject -> when (r.reason) {
+                PhoneReject.EMPTY -> PhoneNumberValidation.EMPTY
+                PhoneReject.TRUNK_ZERO -> PhoneNumberValidation.LEADING_ZERO
+                PhoneReject.MISSING_COUNTRY_CODE -> PhoneNumberValidation.MISSING_COUNTRY_CODE
+                PhoneReject.INVALID_LENGTH -> if (rawNumber.filter { it.isDigit() }.length > 15) PhoneNumberValidation.TOO_LONG else PhoneNumberValidation.TOO_SHORT
+                PhoneReject.INVALID_CHARACTERS -> PhoneNumberValidation.EMPTY
+            }
         }
+}
+
+enum class PhoneReject { EMPTY, MISSING_COUNTRY_CODE, TRUNK_ZERO, INVALID_LENGTH, INVALID_CHARACTERS }
+sealed interface NormalisedPhone { data class Ok(val e164Digits: String) : NormalisedPhone; data class Reject(val reason: PhoneReject) : NormalisedPhone }
+object PhoneNormaliser {
+    // Vectors: +91 98765 43210 Ok; 0091... Ok; 919876543210 Ok; 9876543210 Reject MISSING; 09876543210 Reject TRUNK; +91 09876543210 Reject TRUNK; +1234567 Ok(7); 16 digits Reject LENGTH
+    fun normalise(raw: String): NormalisedPhone {
+        var s = raw.trim().replace(Regex("[\\s\\-().]"), "")
+        if (s.isEmpty()) return NormalisedPhone.Reject(PhoneReject.EMPTY)
+        if (s.startsWith("00")) s = "+" + s.drop(2)
+        val hadPlus = s.startsWith("+")
+        val d = if (hadPlus) s.drop(1) else s
+        if (d.isEmpty() || !d.all { it.isDigit() }) return NormalisedPhone.Reject(PhoneReject.INVALID_CHARACTERS)
+        if (!hadPlus && d.length < 10) return NormalisedPhone.Reject(PhoneReject.INVALID_LENGTH)
+        if (!hadPlus && d.length == 10) return NormalisedPhone.Reject(PhoneReject.MISSING_COUNTRY_CODE)
+        if (d.startsWith("0")) return NormalisedPhone.Reject(PhoneReject.TRUNK_ZERO)
+        // trunk zero after country code: 91 0 + 10-digit subscriber
+        if (d.length >= 12 && d[d.length - 11] == '0') return NormalisedPhone.Reject(PhoneReject.TRUNK_ZERO)
+        if (d.length < 7 || d.length > 15) return NormalisedPhone.Reject(PhoneReject.INVALID_LENGTH)
+        return NormalisedPhone.Ok(d)
     }
 }

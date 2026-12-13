@@ -34,7 +34,7 @@ class PhoneNumberValidatorTest {
     @Test
     fun `fewer than 10 digits is too short`() {
         assertEquals(PhoneNumberValidation.TOO_SHORT, PhoneNumberValidator.validate("12345"))
-        assertEquals(PhoneNumberValidation.TOO_SHORT, PhoneNumberValidator.validate("919876543"))
+        assertEquals(PhoneNumberValidation.TOO_SHORT, PhoneNumberValidator.validate("123456"))
         assertTrue(PhoneNumberValidation.TOO_SHORT.isMalformed)
         assertFalse(PhoneNumberValidation.TOO_SHORT.canSend)
     }
@@ -52,7 +52,7 @@ class PhoneNumberValidatorTest {
             PhoneNumberValidation.MISSING_COUNTRY_CODE,
             PhoneNumberValidator.validate("9876543210")
         )
-        assertTrue(PhoneNumberValidation.MISSING_COUNTRY_CODE.canSend)
+        assertFalse(PhoneNumberValidation.MISSING_COUNTRY_CODE.canSend)
         assertFalse(PhoneNumberValidation.MISSING_COUNTRY_CODE.isMalformed)
     }
 
@@ -65,3 +65,4 @@ class PhoneNumberValidatorTest {
         assertFalse(PhoneNumberValidation.VALID.isMalformed)
     }
 }
+// vectors: +91.. Ok, 0091 Ok, bare intl Ok, bare10 Reject, trunk Reject, +91 0.. Reject

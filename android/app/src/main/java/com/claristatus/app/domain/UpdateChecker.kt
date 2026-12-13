@@ -10,5 +10,5 @@ object UpdateChecker {
     }
     /** Pick APK from release assets[].browser_download_url; never hardcode name. */
     fun apkAssetUrl(assetsJson: String): String? =
-        Regex(""""browser_download_url"\s*:\s*"([^"]+\.apk)"""").find(assetsJson)?.groupValues?.get(1)
+        Regex(""""browser_download_url"\s*:\s*"([^"]+\.apk)"""").findAll(assetsJson).map{it.groupValues[1]}.sorted().firstOrNull()
 }

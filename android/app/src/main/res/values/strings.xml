@@ -48,6 +48,7 @@
     <string name="whatsapp_number_error_empty">Enter your WhatsApp number with country code.</string>
     <string name="whatsapp_number_error_leading_zero">Remove the leading 0 — start with the country code, e.g. 919876543210.</string>
     <string name="whatsapp_number_error_too_short">That number looks too short — include the country code, e.g. 919876543210.</string>
+    <string name="whatsapp_number_error_malformed">That number has invalid characters — use digits with country code.</string>
     <string name="whatsapp_number_error_too_long">That number looks too long — check the country code and digits.</string>
     <string name="whatsapp_number_warning_country_code">That looks like the country code is missing.</string>
     <string name="hide_manual_ip">Hide Manual IP</string>

@@ -307,6 +307,7 @@ fun CompanionSendDialog(
                                             R.string.whatsapp_number_error_leading_zero
                                         PhoneNumberValidation.TOO_SHORT ->
                                             R.string.whatsapp_number_error_too_short
+                                        PhoneNumberValidation.MALFORMED -> R.string.whatsapp_number_error_malformed
                                         PhoneNumberValidation.TOO_LONG ->
                                             R.string.whatsapp_number_error_too_long
                                         else -> R.string.whatsapp_number_error_empty

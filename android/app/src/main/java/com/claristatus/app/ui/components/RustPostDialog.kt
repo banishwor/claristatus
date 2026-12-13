@@ -676,6 +676,7 @@ fun UpdateCard() {
     Column {
         TextButton(onClick = {
             scope.launch {
+                apkUrl = null
                 status = "Checking for updates…"
                 val json = withContext(Dispatchers.IO) {
                     runCatching { java.net.URL("https://api.github.com/repos/banishwor/claristatus/releases/latest").readText() }.getOrNull()

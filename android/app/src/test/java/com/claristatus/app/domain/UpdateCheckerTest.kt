@@ -11,5 +11,6 @@ class UpdateCheckerTest {
         assertEquals("https://x/claristatus-capcraft-ac83122.apk",
             UpdateChecker.apkAssetUrl("{\"browser_download_url\":\"https://x/claristatus-capcraft-ac83122.apk\"}"))
         assertNull(UpdateChecker.apkAssetUrl("{}"))
+        assertEquals("https://x/a.apk", UpdateChecker.apkAssetUrl("{\"browser_download_url\":\"https://x/b.apk\"},{\"browser_download_url\":\"https://x/a.apk\"}"))
     }
 }

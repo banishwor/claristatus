@@ -676,8 +676,8 @@ fun UpdateCard() {
     val scope = rememberCoroutineScope()
     Column {
         TextButton(onClick = {
+            apkUrl = null; generation++; val gen = generation
             scope.launch {
-                apkUrl = null; generation++; val gen = generation
                 status = "Checking for updates…"
                 val json = withContext(Dispatchers.IO) {
                     runCatching { val c = java.net.URL("https://api.github.com/repos/banishwor/claristatus/releases/latest").openConnection() as java.net.HttpURLConnection; c.connectTimeout=8000; c.readTimeout=8000; c.setRequestProperty("User-Agent","ClariStatus"); c.inputStream.bufferedReader().readText() }.getOrNull()

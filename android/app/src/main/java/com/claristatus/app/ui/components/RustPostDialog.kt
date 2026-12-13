@@ -324,7 +324,7 @@ fun RustPostDialog(
                         OutlinedTextField(value = contactQuery, onValueChange = { contactQuery = it },
                             label = { Text("Search contacts") }, singleLine = true,
                             modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = manualNumber, onValueChange = { manualNumber = it; manualError = null },
+                        OutlinedTextField(value = manualNumber, onValueChange = { manualNumber = it; manualError = null; confirmContact = null },
                             label = { Text("Or type number with country code") }, singleLine = true,
                             modifier = Modifier.fillMaxWidth())
                         TextButton(onClick = {
@@ -332,8 +332,8 @@ fun RustPostDialog(
                             if (n is com.claristatus.app.domain.NormalisedPhone.Ok) {
                                 scope.launch {
                                     val h = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeRegisterManualContact(n.e164Digits) } }
-                                    if (h is NativeResult.Ok && !h.value.startsWith("error")) confirmContact = h.value to n.e164Digits
-                                    else manualError = "Could not register number — check connection"
+                                    if (h is NativeResult.Ok && !h.value.startsWith("error") && (com.claristatus.app.domain.PhoneNormaliser.normalise(manualNumber) as? com.claristatus.app.domain.NormalisedPhone.Ok)?.e164Digits == n.e164Digits) confirmContact = h.value to n.e164Digits
+                                    else if ((com.claristatus.app.domain.PhoneNormaliser.normalise(manualNumber) as? com.claristatus.app.domain.NormalisedPhone.Ok)?.e164Digits == n.e164Digits) manualError = "Could not register number — check connection"
                                 }
                             } else manualError = "Invalid number — include country code"
                         }, enabled = !posting, modifier = Modifier.fillMaxWidth()) { Text("Use typed number", color = TextPrimary) }

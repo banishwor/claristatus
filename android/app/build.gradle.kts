@@ -14,7 +14,7 @@ android {
         applicationId = "com.claristatus.app"
         minSdk = 29 // Android 10+: CapCraft's floor (cargo-ndk --platform 29). Drops API 26-28.
         targetSdk = 36
-        versionCode = 9
+        versionCode = 10
         versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

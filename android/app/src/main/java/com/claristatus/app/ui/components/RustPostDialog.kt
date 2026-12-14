@@ -586,6 +586,23 @@ object WhatsAppPhaseCache {
  */
 internal fun phaseAfterPoll(polledPhase: String?): String = polledPhase ?: "checking"
 
+/**
+ * Chip poll interval (reopen slice 1): bounded-fast (500 ms) until the
+ * first connected reading, capped at 30 s, then the steady 2 s.
+ * Terminal phases never fast-poll. Pure display timing — no extra
+ * native starts, and phaseAfterPoll still forbids stale Connected.
+ */
+internal fun pollIntervalMs(phase: String, elapsedMs: Long, connectedOnce: Boolean): Long {
+    if (connectedOnce || phase == "connected") return 2_000L
+    if (phase in listOf(
+            "logged-out", "pair-code-error", "pair-code-expired",
+            "pair-error", "error", "stream-replaced", "temporary-ban",
+            "client-outdated"
+        )
+    ) return 2_000L
+    return if (elapsedMs < 30_000L) 500L else 2_000L
+}
+
 /** Session health card: connected/resuming/terminal, no phone shown. */
 @Composable
 fun SessionHealthCard() {

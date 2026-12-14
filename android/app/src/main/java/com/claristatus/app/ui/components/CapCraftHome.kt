@@ -39,6 +39,7 @@ import io.github.artcraftandroid.capcraft.ui.home.HomeScreen
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -61,7 +62,9 @@ fun CapCraftHome(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var ready by remember { mutableStateOf<Result<Unit>?>(null) }
+    // Process-wide ready: activity recreation seeds from the flow
+    // synchronously, so the home body never flashes the spinner again.
+    val ready by EngineReady.state.collectAsState()
     var editor by remember { mutableStateOf<Triple<String, List<Uri>, String?>?>(null) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showPairing by remember { mutableStateOf(false) }
@@ -69,7 +72,7 @@ fun CapCraftHome(
     val needsLink = phaseNeedsLink(phase)
 
     LaunchedEffect(Unit) {
-        ready = CapCraftEngine.init(context).await()
+        EngineReady.state.value = CapCraftEngine.init(context).await()
     }
     DisposableEffect(onEditorExported) {
         ClariStatusHandoff.update(
@@ -309,6 +312,11 @@ private fun LicencesRows() {
             }
         }
     }
+}
+
+/** Engine readiness for the process; survives activity recreation. */
+private object EngineReady {
+    val state = MutableStateFlow<Result<Unit>?>(null)
 }
 
 private val AccentCyan = Color(0xFF00CAE0)
@@ -582,15 +590,18 @@ private fun rememberWhatsAppPhase(): String {
         withContext(Dispatchers.IO) {
             SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
         }
+        val pollStartedAt = System.currentTimeMillis()
+        var connectedOnce = phase == "connected"
         while (true) {
             phase = poll()
             WhatsAppPhaseCache.lastKnown = phase
+            if (phase == "connected") connectedOnce = true
             if (phase in listOf("starting", "disconnected")) {
                 withContext(Dispatchers.IO) {
                     SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
                 }
             }
-            delay(2_000)
+            delay(pollIntervalMs(phase, System.currentTimeMillis() - pollStartedAt, connectedOnce))
         }
     }
     return phase

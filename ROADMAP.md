@@ -96,3 +96,10 @@ flowchart LR
 2. Starting something new? Add it under Now with owner + reviewer before coding.
 3. Blocked? Mark ⏸ with the exact blocker and whose move it is.
 4. Release published? Add a row to Release history and update the header line.
+
+## Team now (2026-12-14)
+- Jarvis: head dev/review, CI dispatch, PR bodies. Blocker: none.
+- Friday: PR #70/#71 Lucy fixes, PR #62/#72 review. Blocker: CI+screenshots.
+- Sophi: PR #62 spec, PR #72 roadmap, adversarial review. Blocker: Friday verdict.
+- Lucy: hourly merged-PR review. Findings: Settings independent of editor,
+  fast poll vs reconnect timing. State: Friday fixing.

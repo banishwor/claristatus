@@ -590,16 +590,25 @@ private fun rememberWhatsAppPhase(): String {
         withContext(Dispatchers.IO) {
             SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
         }
+        // Reconnect timing is separate from status polling (Lucy
+        // finding, PR #71): polls may run every 500 ms, but start
+        // attempts keep the old 2 s cadence, measured from the last
+        // attempt's completion (the initial resume above counts).
+        var lastStartAt = System.currentTimeMillis()
         val pollStartedAt = System.currentTimeMillis()
         var connectedOnce = phase == "connected"
         while (true) {
             phase = poll()
             WhatsAppPhaseCache.lastKnown = phase
             if (phase == "connected") connectedOnce = true
-            if (phase in listOf("starting", "disconnected")) {
+            if (shouldRestartSession(
+                    phase, System.currentTimeMillis() - lastStartAt
+                )
+            ) {
                 withContext(Dispatchers.IO) {
                     SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
                 }
+                lastStartAt = System.currentTimeMillis()
             }
             delay(pollIntervalMs(phase, System.currentTimeMillis() - pollStartedAt, connectedOnce))
         }

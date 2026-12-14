@@ -32,18 +32,18 @@ flowchart LR
 | --- | --- |
 | On-phone WhatsApp posting | ✅ Working (r12 phone-proven) |
 | CapCraft editor inside app | ✅ Working (r7+, AGPL) |
-| Home UI | 🟡 r13 live, feels like two apps — Variant A approved |
-| Send HD to contact | 🔴 Not working yet — fix in progress (PR #59) |
-| Reopen after minimising | 🟡 Few-second wait — root cause mapped, fix queued |
+| Home UI | 🟡 r14 tested: home still not good, target mockup approved, PR #70 |
+| Send HD to contact | ✅ Working on Bani phone r14 (1152x1920 verified) |
+| Reopen after minimising | 🟡 3-4s wait r14, fix PR #71 |
 | PC companion | ✅ Working, kept as fallback |
 | Hosted companion | ⏸ Parked (PR #17), fallback only |
 
 ## Now
 
-- [ ] **Variant A home** — branding + tagline in hero, Quick Post primary pill, "WhatsApp · Connected" chip (disconnected = filled "Link WhatsApp"), black band removed, "Edit before you post" heading, search icon removed, Recent projects heading + empty-card fix, tools audit (non-working tools off home). Owner: Friday · Review: Sophi · 🔨 Built 2026-12-13 (Bani confirmed direct), PR #64 rebased onto main 6b288fa, emulator walk fixed to Quick Post (+ scrolled-home shot for the fold-clipped card labels), screenshot vote pending on the rerun 01-08 set — no merge/APK before vote. Tools audit: all wired/working, grid stays, no Save draft button.
+- [ ] **Home target** — Bani mockup 3/3, Settings tab, PR #70 + Lucy fixes, CI/screenshots/vote pending. Owner: Friday · Review: Sophi.
 - [x] **Send HD fix** (#59/#61 merged, #63 guard) — phone normaliser wired in, dedupe, test vectors, compile proof ([PR #59](https://github.com/banishwor/claristatus/pull/59), HOLD). Manual number typing with auto-picked country code (Bani, 2026-12-13). Owner: Sophi · Review: Friday.
-- [ ] **Reopen-lag fix** — ungate chip/resume from engine init, phase survives recreation, immediate poll. Owner: Friday · Review: Sophi · 🔨 Built 2026-12-13 stacked on Variant A (Bani confirmed direct), patch in #dev for Jarvis push, compile/emulator proof + screenshot vote pending.
-- [ ] **Delete/replace feasibility** — source-referenced report (revoke API? message id at post time?). Owner: Sophi.
+- [ ] **Reopen fix** — PR #71 stacked, Lucy poll fix pending. Owner: Friday · Review: Sophi.
+- [ ] **Delete/replace spec** — PR #62 amended, Friday re-review. Collaborators direct-push, main protected.
 
 ## Next (approved additions, in order)
 

@@ -1,6 +1,7 @@
 package com.claristatus.app.ui.components
 
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -594,23 +595,26 @@ private fun rememberWhatsAppPhase(): String {
         // finding, PR #71): polls may run every 500 ms, but start
         // attempts keep the old 2 s cadence, measured from the last
         // attempt's completion (the initial resume above counts).
-        var lastStartAt = System.currentTimeMillis()
-        val pollStartedAt = System.currentTimeMillis()
+        // Both timers read elapsedRealtime, not the wall clock, so a
+        // clock correction cannot pause retries or stretch the
+        // 30 s fast-poll window (Lucy finding, PR #71).
+        var lastStartAt = SystemClock.elapsedRealtime()
+        val pollStartedAt = SystemClock.elapsedRealtime()
         var connectedOnce = phase == "connected"
         while (true) {
             phase = poll()
             WhatsAppPhaseCache.lastKnown = phase
             if (phase == "connected") connectedOnce = true
             if (shouldRestartSession(
-                    phase, System.currentTimeMillis() - lastStartAt
+                    phase, SystemClock.elapsedRealtime() - lastStartAt
                 )
             ) {
                 withContext(Dispatchers.IO) {
                     SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
                 }
-                lastStartAt = System.currentTimeMillis()
+                lastStartAt = SystemClock.elapsedRealtime()
             }
-            delay(pollIntervalMs(phase, System.currentTimeMillis() - pollStartedAt, connectedOnce))
+            delay(pollIntervalMs(phase, SystemClock.elapsedRealtime() - pollStartedAt, connectedOnce))
         }
     }
     return phase

@@ -106,4 +106,35 @@ class PhaseAfterPollTest {
         }
         assertEquals((2_000L..30_000L step 2_000L).toList(), starts)
     }
+
+    // Lucy finding on PR #71: both timers feed on monotonic elapsed
+    // time (SystemClock.elapsedRealtime in CapCraftHome), never the
+    // wall clock. A one-hour wall-clock rollback mid-run therefore
+    // cannot pause the retry gate or stretch the fast-poll window:
+    // two real seconds after a start attempt the retry is due, and
+    // at 30 real seconds the fast poll caps, whatever the wall
+    // clock did in between.
+    @Test fun wallClockRollbackDoesNotPauseRetryOrStretchFastPoll() {
+        val hourMs = 3_600_000L
+        // Elapsed (monotonic) readings: start attempt completes at
+        // elapsed 10 s; the wall clock then jumps back one hour.
+        val lastStartElapsed = 10_000L
+        val pollStartedElapsed = 10_000L
+        // Two real seconds later the retry gate opens on elapsed
+        // time, even though wall-clock subtraction would be
+        // negative (2_000 - hourMs) and would block the retry.
+        assertEquals(true, shouldRestartSession(
+            "disconnected", (lastStartElapsed + 2_000L) - lastStartElapsed))
+        assertEquals(false, shouldRestartSession(
+            "disconnected", 2_000L - hourMs))
+        // The fast-poll window still caps at 30 real seconds.
+        assertEquals(500L, pollIntervalMs(
+            "disconnected",
+            (pollStartedElapsed + 29_999L) - pollStartedElapsed,
+            connectedOnce = false))
+        assertEquals(2_000L, pollIntervalMs(
+            "disconnected",
+            (pollStartedElapsed + 30_000L) - pollStartedElapsed,
+            connectedOnce = false))
+    }
 }

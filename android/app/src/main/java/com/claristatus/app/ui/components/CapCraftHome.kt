@@ -1,23 +1,19 @@
 package com.claristatus.app.ui.components
 
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -28,8 +24,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import com.claristatus.app.ui.theme.*
 import com.claristatus.spike.NativeResult
 import com.claristatus.spike.WaSpike
 import com.claristatus.spike.kv
@@ -47,19 +41,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Approved UI spec (Bani, 12 Dec 2026): CapCraft's existing home screen
- * kept as-is underneath (projects, tools, editor unchanged), with our
- * needed buttons added on top — a big prominent Quick Post button
- * and a WhatsApp status chip beside it — plus a Settings entry carrying
- * WhatsApp linking / logout-re-link and licences/about. Visible
- * branding is ClariStatus; the editor's own licence attribution stays
- * in Licences/About as AGPL requires.
- *
- * This is app-side only: the CapCraft library composables are embedded
- * unchanged, no submodule code is modified. Editor export keeps the
- * existing handoff: a finished export is delivered to
- * [onEditorExported] and feeds the existing convert pipeline, exactly
- * as the previous Edit flow did. Encode specs are untouched.
+ * Home to Bani's target design (14 Dec 2026, team vote 3/3): one
+ * surface — light gradient at the top only with ClariStatus branding
+ * and a small WhatsApp status top-right, Edit before you post cards,
+ * conversions inside Recent projects, Tools grey boxes, big gradient
+ * Quick Post pinned above the tab bar, tabs Home/Projects/Settings
+ * with every setting inside the Settings tab. The library cannot
+ * import the app, so HomeScreen exposes slots and this file supplies
+ * them; no overlay is stacked on top (that was r14's failure).
+ * Encode specs and the editor export handoff are untouched.
  */
 @Composable
 fun CapCraftHome(
@@ -71,15 +61,19 @@ fun CapCraftHome(
     val context = LocalContext.current
     var ready by remember { mutableStateOf<Result<Unit>?>(null) }
     var editor by remember { mutableStateOf<Triple<String, List<Uri>, String?>?>(null) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var showPairing by remember { mutableStateOf(false) }
+    val phase = rememberWhatsAppPhase()
+    val needsLink = phase in listOf(
+        "logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error"
+    )
 
     LaunchedEffect(Unit) {
         ready = CapCraftEngine.init(context).await()
     }
-    // Editor export handoff, same contract as the library activity:
-    // deliver the exported cache file to the convert pipeline once.
     DisposableEffect(onEditorExported) {
         ClariStatusHandoff.update(
-            Intent().putExtra(ClariStatusHandoff.EXTRA_HANDOFF, true)
+            android.content.Intent().putExtra(ClariStatusHandoff.EXTRA_HANDOFF, true)
         )
         ClariStatusHandoff.onExported = { path ->
             editor = null
@@ -89,6 +83,17 @@ fun CapCraftHome(
             ClariStatusHandoff.onExported = null
             ClariStatusHandoff.update(null)
         }
+    }
+
+    val header: @Composable () -> Unit = {
+        HomeHeader(phase = phase, onStatusTap = { tab = 2 })
+    }
+    val quickPost: @Composable () -> Unit = {
+        QuickPostButton(
+            isLoadingMetadata = isLoadingMetadata,
+            needsLink = needsLink,
+            onClick = { if (needsLink) tab = 2 else onQuickConvert() }
+        )
     }
 
     CapCraftTheme {
@@ -103,277 +108,298 @@ fun CapCraftHome(
                 )
                 MediaPickerHost()
             }
-        } else {
-            // Reopen-lag slice: the header (Quick Post + WhatsApp chip +
-            // session resume) composes immediately, never gated on
-            // CapCraftEngine.init. The top bar is in-flow, not an
-            // overlay: its space is reserved above every tab, so it
-            // can never cover the Projects filters or the Me tab's
-            // first row.
-            Column(modifier.fillMaxSize()) {
-                HomeTopBar(
-                    isLoadingMetadata = isLoadingMetadata,
-                    onQuickConvert = onQuickConvert
-                )
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (val r = ready) {
-                        null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = AccentCyan)
-                        }
-                        else -> r.fold(
-                            onSuccess = {
-                                Column(Modifier.fillMaxSize()) {
-                                    // Recent conversions (#42) mounted
-                                    // under the top bar, mount-only:
-                                    // repost/delete wired inside the
-                                    // card. Height-capped and scrollable
-                                    // so a full 20-entry list can never
-                                    // squeeze the home below it; renders
-                                    // nothing when there are no recents.
-                                    Box(
-                                        Modifier.fillMaxWidth()
-                                            .heightIn(max = 240.dp)
-                                            .verticalScroll(rememberScrollState())
-                                            .padding(horizontal = 16.dp)
-                                    ) {
-                                        RecentProjectsCard()
-                                    }
-                                    Box(
-                                        Modifier.weight(1f).fillMaxWidth()
-                                            .consumeWindowInsets(WindowInsets.statusBars)
-                                            .consumeWindowInsets(WindowInsets.navigationBars)
-                                    ) {
-                                        HomeScreen(
-                                            shared = emptyList(),
-                                            consumeShared = {},
-                                            open = { path, incoming, then ->
-                                                editor = Triple(path, incoming, then)
-                                            }
-                                        )
-                                        MediaPickerHost()
-                                    }
-                                }
+        } else when (val r = ready) {
+            null -> HomeShell(header, quickPost, modifier) {
+                CircularProgressIndicator(color = AccentCyan)
+            }
+            else -> r.fold(
+                onSuccess = {
+                    Box(modifier.fillMaxSize()) {
+                        HomeScreen(
+                            shared = emptyList(),
+                            consumeShared = {},
+                            open = { path, incoming, then ->
+                                editor = Triple(path, incoming, then)
                             },
-                            onFailure = {
-                                // Editor engine failed: Quick Post must
-                                // not be blocked by editing, and Settings
-                                // stays reachable in the header above.
-                                Box(
-                                    Modifier.fillMaxSize().padding(24.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        "The editor could not start. Quick Post still works.",
-                                        color = TextPrimary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
+                            tab = tab,
+                            onTabChange = { tab = it },
+                            header = header,
+                            conversionTiles = { ConversionTiles() },
+                            hasConversions = rememberHasConversions(),
+                            homeBottom = quickPost,
+                            settingsAccount = {
+                                AccountSettingsRows(
+                                    phase = phase,
+                                    onLink = { showPairing = true }
+                                )
+                            },
+                            hasSettingsAccount = true,
+                            settingsApp = { UpdateSettingsRow() },
+                            aboutContent = { AboutClariStatus() }
+                        )
+                        MediaPickerHost()
+                    }
+                },
+                onFailure = {
+                    // Editor engine failed: Quick Post must not be
+                    // blocked by editing.
+                    HomeShell(header, quickPost, modifier) {
+                        Text(
+                            "The editor could not start. Quick Post still works.",
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
-            }
+            )
         }
+    }
+    if (showPairing) {
+        RustPostDialog(emptyList(), { showPairing = false }, pairingOnly = true)
     }
 }
 
 private val AccentCyan = Color(0xFF00CAE0)
+private val HeroGradient = Brush.linearGradient(
+    listOf(Color(0xFF27B9D9), Color(0xFF5C9CF0), Color(0xFF8B7CF2))
+)
+
+/** Shell shown before the engine is ready (or if it fails): branding,
+ * status and Quick Post compose immediately, body catches up. */
+@Composable
+private fun HomeShell(
+    header: @Composable () -> Unit,
+    quickPost: @Composable () -> Unit,
+    modifier: Modifier,
+    body: @Composable () -> Unit
+) {
+    Column(modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().background(HeroGradient)
+                .statusBarsPadding().padding(bottom = 24.dp)
+        ) { header() }
+        Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp),
+            contentAlignment = Alignment.Center) { body() }
+        quickPost()
+    }
+}
+
+/** Branding + tagline left, small WhatsApp status top-right. */
+@Composable
+private fun HomeHeader(phase: String, onStatusTap: () -> Unit) {
+    val showTagline = LocalDensity.current.fontScale <= 1.15f
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                "ClariStatus", color = Color.White, fontWeight = FontWeight.Bold,
+                fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            if (showTagline) {
+                Text(
+                    "Clear status, full quality",
+                    color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        WhatsAppStatus(phase = phase, onClick = onStatusTap)
+    }
+}
 
 @Composable
-private fun QuickConvertButton(
-    isLoadingMetadata: Boolean,
-    onQuickConvert: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Button(
-        onClick = onQuickConvert,
-        enabled = !isLoadingMetadata,
-        modifier = modifier.height(56.dp),
-        // Slimmer than the default 24dp sides so the label keeps room
-        // in a weighted slot on a 360dp screen at font-scale 1.3.
-        contentPadding = PaddingValues(horizontal = 10.dp),
-        // Variant A: white primary pill in the hero's own style,
-        // like the New video / Edit photo cards below it.
-        colors = ButtonDefaults.buttonColors(
-            containerColor = Color.White,
-            contentColor = Color.Black
-        ),
-        shape = RoundedCornerShape(28.dp)
+private fun WhatsAppStatus(phase: String, onClick: () -> Unit) {
+    val (label, fullLabel, dot) = when (phase) {
+        "connected" -> Triple("Connected", "WhatsApp connected", Color(0xFF00E676))
+        "checking" -> Triple("Checking…", "Checking connection", Color(0xFFFFC107))
+        "pair-code-pending" -> Triple("Pairing…", "Pairing code waiting", Color(0xFFFFC107))
+        "starting", "disconnected" -> Triple("Resuming…", "WhatsApp resuming", Color(0xFFFFC107))
+        else -> Triple("Link WhatsApp", "Link WhatsApp", Color(0xFFFFB300))
+    }
+    Surface(
+        color = Color.White.copy(alpha = 0.25f),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.heightIn(min = 48.dp)
+            .semantics(mergeDescendants = true) { contentDescription = fullLabel }
+            .clickable(onClickLabel = fullLabel, onClick = onClick)
     ) {
-        if (isLoadingMetadata) {
-            CircularProgressIndicator(
-                color = Color.Black,
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(6.dp))
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Surface(color = dot, shape = RoundedCornerShape(4.dp),
+                modifier = Modifier.size(8.dp)) {}
             Text(
-                "Reading video…",
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        } else {
-            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "Quick Post",
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                label, color = Color.White, fontWeight = FontWeight.Bold,
+                fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
 
 /**
- * Variant A hero header (Bani/Jarvis, 13 Dec 2026): ClariStatus
- * branding + tagline in the hero gradient, Quick Post primary white
- * pill, WhatsApp chip beside it, Settings gear top-right. The black
- * band is gone: this header carries the hero gradient itself and the
- * single status-bar inset; the home below consumes its insets.
+ * Big gradient Quick Post, pinned above the tab bar on Home only
+ * (daily driver; scroll-end would bury it). Single-line label;
+ * the font-scale 1.3 screenshot is the proof it does not clip.
+ * Disconnected: amber "Link WhatsApp first" subtitle, tap lands on
+ * Settings instead of the picker; editing stays fully usable.
  */
 @Composable
-private fun HomeTopBar(
+private fun QuickPostButton(
     isLoadingMetadata: Boolean,
-    onQuickConvert: () -> Unit,
-    modifier: Modifier = Modifier
+    needsLink: Boolean,
+    onClick: () -> Unit
 ) {
-    var showSettings by remember { mutableStateOf(false) }
-    var showPairing by remember { mutableStateOf(false) }
-    val phase = rememberWhatsAppPhase()
-    // Checklist item 7: at larger font scales the tagline goes first
-    // so Quick Post + Link WhatsApp never crowd each other.
-    val showTagline = LocalDensity.current.fontScale <= 1.15f
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF27B9D9), Color(0xFF5C9CF0), Color(0xFF8B7CF2))
-                )
-            )
-            .statusBarsPadding()
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+            .heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
+            .background(HeroGradient)
+            .clickable(enabled = !isLoadingMetadata, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentAlignment = Alignment.Center
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isLoadingMetadata) {
+                    CircularProgressIndicator(
+                        color = Color.White, strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(
-                    "ClariStatus",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 24.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    if (isLoadingMetadata) "Reading video…" else "Quick Post",
+                    color = Color.White, fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
-                if (showTagline) {
-                    Text(
-                        "Clear status, full quality",
-                        color = Color.White.copy(alpha = 0.92f),
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
-            Surface(
-                color = Color.White.copy(alpha = 0.25f),
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.size(48.dp).clickable { showSettings = true }
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Default.Settings,
-                        contentDescription = "Settings",
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
+            if (needsLink && !isLoadingMetadata) {
+                Text(
+                    "Link WhatsApp first", color = Color(0xFFFFE082),
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                )
             }
-        }
-        // Weighted slots + single-line ellipsis: Quick Post and the
-        // chip stay fully on screen and tappable at 360dp wide and
-        // font-scale 1.3; only label text may ellipsize.
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            QuickConvertButton(
-                isLoadingMetadata,
-                onQuickConvert,
-                modifier = Modifier.weight(1.1f)
-            )
-            WhatsAppChip(
-                phase = phase,
-                modifier = Modifier.weight(1f),
-                onClick = {
-                    // Connected: linking/logout lives in Settings.
-                    // Anything else: straight to linking.
-                    if (phase == "connected" || phase == "checking") showSettings = true else showPairing = true
-                }
-            )
         }
     }
+}
 
-    if (showPairing) {
-        RustPostDialog(emptyList(), { showPairing = false }, pairingOnly = true)
+/** Account section rows for the Settings tab, in CapCraft row anatomy. */
+@Composable
+private fun AccountSettingsRows(phase: String, onLink: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var confirmLogout by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val dbPath = remember { File(context.filesDir, "wa-spike-session.db").absolutePath }
+    val connected = phase == "connected"
+    val checking = phase == "checking" || phase == "starting" || phase == "disconnected"
+
+    SettingsRowNative(
+        label = if (connected || checking) "WhatsApp" else "Link WhatsApp",
+        value = when {
+            connected -> "● Connected"
+            checking -> "Checking…"
+            else -> null
+        },
+        onClick = if (connected || checking) null else onLink
+    )
+    SettingsRowNative(label = "Logout / re-link", value = null) { confirmLogout = true }
+    message?.let {
+        Text(it, color = Color(0xFFFF4D4F), fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
     }
-    if (showSettings) {
-        ClariStatusSettingsDialog(
-            phase = phase,
-            onDismiss = { showSettings = false },
-            onLinkWhatsApp = {
-                showSettings = false
-                showPairing = true
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            title = { Text("Logout / re-link WhatsApp?") },
+            text = {
+                Text(
+                    "This clears the saved WhatsApp session on this phone. " +
+                        "To post to Status again, you'll need to pair (link) " +
+                        "WhatsApp again. Your projects and conversions are kept."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmLogout = false
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            val r = nativeCall { WaSpike.nativeLogout() }
+                            val deleted = listOf("", "-wal", "-shm", "-journal").all {
+                                val f = File(dbPath + it); !f.exists() || f.delete()
+                            }
+                            r is NativeResult.Ok && deleted
+                        }
+                        if (ok) onLink() else message = "Logout failed"
+                    }
+                }) { Text("Logout", color = Color(0xFFFF4D4F)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLogout = false }) { Text("Cancel") }
             }
         )
     }
 }
 
+/** One Settings row matching CapCraft's SettingRow (60dp, hairline). */
 @Composable
-private fun WhatsAppChip(phase: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    // Connected is a quiet glass chip; disconnected escalates to a
-    // filled Link WhatsApp pill in the same spot at full tap height.
-    val needsLink = phase in listOf(
-        "logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error"
-    )
-    val (label, fullLabel, dot) = when (phase) {
-        "connected" -> Triple("WhatsApp · Connected", "WhatsApp connected", EmeraldPrimary)
-        // Short visible label so the portrait chip never ellipsises;
-        // fullLabel below is the contentDescription screen readers get.
-        "checking" -> Triple("Checking…", "Checking connection", WarningYellow)
-        "pair-code-pending" -> Triple("Pairing…", "Pairing code waiting", WarningYellow)
-        "starting", "disconnected" -> Triple("Resuming…", "WhatsApp resuming", WarningYellow)
-        else -> Triple("Link WhatsApp", "Link WhatsApp", ErrorRed)
-    }
-    Surface(
-        color = if (needsLink) AccentCyan else Color.White.copy(alpha = 0.25f),
-        shape = RoundedCornerShape(28.dp),
-        modifier = modifier.height(56.dp)
-            .semantics(mergeDescendants = true) { contentDescription = fullLabel }
-            .clickable(onClickLabel = fullLabel, onClick = onClick)
+private fun SettingsRowNative(label: String, value: String?, onClick: (() -> Unit)?) {
+    val dark = isSystemInDarkTheme()
+    val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
+    val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
+    val hairline = if (dark) Color(0xFF2A2A2E) else Color(0xFFECECEE)
+    Column(
+        Modifier.fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
         Row(
-            Modifier.padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (!needsLink) {
-                Surface(color = dot, shape = RoundedCornerShape(4.dp), modifier = Modifier.size(8.dp)) {}
-            }
-            Text(
-                label,
-                color = if (needsLink) Color.Black else Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(label, color = ink, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            if (!value.isNullOrEmpty()) Text(value, color = muted, fontSize = 15.sp)
+            if (onClick != null && value == null) Text("›", color = muted, fontSize = 20.sp)
         }
+        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(hairline))
+    }
+}
+
+/** Merged About: ClariStatus first, CapCraft credit inside. */
+@Composable
+private fun AboutClariStatus() {
+    val context = LocalContext.current
+    val version = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "?"
+    }
+    val dark = isSystemInDarkTheme()
+    val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
+    val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("ClariStatus", color = ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text("Version $version", color = muted, fontSize = 13.sp)
+        Spacer(Modifier.height(24.dp))
+        Text(
+            "Convert videos for WhatsApp Status at full quality and post " +
+                "them directly from your phone.",
+            color = muted, fontSize = 14.sp
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "The video editor is CapCraft, free software under the GNU " +
+                "Affero General Public License, version 3 or later. Its " +
+                "licence and notices are in Settings → Licences. " +
+                "CapCraft is not affiliated with or endorsed by ByteDance " +
+                "or CapCut.",
+            color = muted, fontSize = 13.sp
+        )
     }
 }
 
@@ -395,10 +421,6 @@ private fun rememberWhatsAppPhase(): String {
             val raw = (res as? NativeResult.Ok)?.value ?: ""
             return phaseAfterPoll(kv(raw, "phase"))
         }
-        // Immediate first poll: if the bot is already running (the
-        // common reopen case) this returns the true phase at once.
-        // "not-started" before the resume below must not overwrite a
-        // seeded connected state.
         val first = poll()
         if (first != "not-started") {
             phase = first
@@ -411,8 +433,6 @@ private fun rememberWhatsAppPhase(): String {
             phase = poll()
             WhatsAppPhaseCache.lastKnown = phase
             if (phase in listOf("starting", "disconnected")) {
-                // Bounded trigger: native decides stuck by phase-age,
-                // attempt cap and backoff; reuse is a no-op before that.
                 withContext(Dispatchers.IO) {
                     SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
                 }
@@ -421,142 +441,4 @@ private fun rememberWhatsAppPhase(): String {
         }
     }
     return phase
-}
-
-/**
- * Settings: WhatsApp linking, logout/re-link, licences, about.
- * Share and PC Companion routes are demoted, not removed: they stay
- * reachable from the success dialogs as secondary actions.
- */
-@Composable
-private fun ClariStatusSettingsDialog(
-    phase: String,
-    onDismiss: () -> Unit,
-    onLinkWhatsApp: () -> Unit
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var page by remember { mutableStateOf<String?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }
-    val dbPath = remember { File(context.filesDir, "wa-spike-session.db").absolutePath }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ObsidianSurface,
-            border = BorderStroke(1.dp, ObsidianBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(20.dp)) {
-            Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("Settings", style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold, color = TextPrimary)
-                when (page) {
-                    "licences" -> LicencesPage { page = null }
-                    "about" -> AboutPage(context) { page = null }
-                    else -> {
-                        SettingsRow(
-                            when (phase) { "connected" -> "WhatsApp connected"; "checking" -> "Checking connection"; else -> "Link WhatsApp" },
-                            "Pair this phone for direct Status posting"
-                        ) { onLinkWhatsApp() }
-                        SettingsRow("Logout / re-link WhatsApp", "Clear the saved session and pair again") {
-                            scope.launch {
-                                val ok = withContext(Dispatchers.IO) {
-                                    val r = nativeCall { WaSpike.nativeLogout() }
-                                    val deleted = listOf("", "-wal", "-shm", "-journal").all {
-                                        val f = File(dbPath + it); !f.exists() || f.delete()
-                                    }
-                                    r is NativeResult.Ok && deleted
-                                }
-                                if (ok) onLinkWhatsApp() else message = "Logout failed"
-                            }
-                        }
-                        SettingsRow("Licences", "Open-source licences and notices") { page = "licences" }
-                        UpdateCard()
-                        SettingsRow("About ClariStatus", "Version and credits") { page = "about" }
-                        message?.let { Text(it, color = ErrorRed) }
-                    }
-                }
-            }
-            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
-                Text("Close", color = TextSecondary)
-            }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsRow(title: String, subtitle: String, onClick: () -> Unit) {
-    Surface(
-        color = ObsidianCard,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, ObsidianBorder),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
-    ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Text(title, color = TextPrimary, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = TextSecondary, fontSize = 13.sp)
-        }
-    }
-}
-
-@Composable
-private fun LicencesPage(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val files = remember {
-        runCatching { context.assets.list("licences")?.sorted().orEmpty() }
-            .getOrDefault(emptyList())
-    }
-    var selected by remember { mutableStateOf<String?>(null) }
-    val text = remember(selected) {
-        selected?.let { name ->
-            runCatching {
-                context.assets.open("licences/$name").bufferedReader().use { it.readText() }
-            }.getOrDefault("Could not read $name")
-        }
-    }
-    Text("Licences", fontWeight = FontWeight.Bold, color = TextPrimary)
-    if (selected == null) {
-        if (files.isEmpty()) Text("No licence files found.", color = TextSecondary)
-        files.forEach { name ->
-            Text(
-                name,
-                color = AccentCyan,
-                modifier = Modifier.fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable { selected = name }
-                    .padding(vertical = 12.dp)
-                    .wrapContentHeight(Alignment.CenterVertically)
-            )
-        }
-    } else {
-        Text(selected!!, fontWeight = FontWeight.Bold, color = TextPrimary)
-        Text(text.orEmpty(), color = TextSecondary, fontSize = 12.sp)
-    }
-    TextButton(onClick = { if (selected != null) selected = null else onBack() }) {
-        Text("Back", color = TextSecondary)
-    }
-}
-
-@Composable
-private fun AboutPage(context: Context, onBack: () -> Unit) {
-    val version = remember {
-        runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull() ?: "?"
-    }
-    Text("About ClariStatus", fontWeight = FontWeight.Bold, color = TextPrimary)
-    Text(
-        "ClariStatus $version\n\n" +
-            "Convert videos for WhatsApp Status at full quality and post " +
-            "them directly from your phone.\n\n" +
-            "The video editor is CapCraft (AGPL-3.0); its licence and " +
-            "notices are in Settings → Licences.",
-        color = TextSecondary
-    )
-    TextButton(onClick = onBack) { Text("Back", color = TextSecondary) }
 }

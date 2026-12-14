@@ -5,7 +5,7 @@
 # by line in separate shells, so the whole walk lives in this file).
 #
 # Honest scope: without a picked video the app only exposes the home
-# screen (Variant A hero + Quick Post pill) and the system photo
+# screen (target home + pinned Quick Post) and the system photo
 # picker Quick Post opens. The editor
 # card, trim dialog and companion send dialog all require a selected
 # video, so the walk makes ONE best-effort attempt with a generated
@@ -409,16 +409,16 @@ adb shell settings put system accelerometer_rotation 1
 sleep 3
 
 open_settings() {
-  # Settings gear has contentDescription "Settings"; tap_text matches text/desc.
+  # Settings is a bottom tab now (Me renamed, gear glyph); tap its label.
   if tap_text "Settings"; then sleep 3; return 0; fi
-  log "MISS Settings gear"; return 1
+  log "MISS Settings tab"; return 1
 }
 
 capture_settings() {
   name="$1"
   if open_settings; then
     dumpwin "$name"
-    if grep -q "Licences\|Logout / re-link WhatsApp" "emulator_dumps/$name.xml"; then
+    if grep -q "Licences\|Logout / re-link" "emulator_dumps/$name.xml"; then
       log "SETTINGS_CAPTURED=1 $name"; shot "$name"; back; sleep 2
     else
       log "SETTINGS_CAPTURED=0 $name"; mv "emulator_dumps/$name.xml" "emulator_dumps/${name}_miss.xml" 2>/dev/null; shot "${name}_miss"
@@ -428,8 +428,25 @@ capture_settings() {
   fi
 }
 
-# ---- Settings dialog (default font) ----
+# ---- Settings tab (default font) ----
 capture_settings 07b_settings
+
+# ---- Logout confirm: nothing clears until Logout; Cancel dismisses ----
+if open_settings; then
+  if tap_text "Logout / re-link"; then
+    sleep 2; shot 07c_logout_confirm; dumpwin 07c_logout_confirm
+    if grep -q "Logout / re-link?" emulator_dumps/07c_logout_confirm.xml; then
+      log "LOGOUT_CONFIRM=1"
+    else
+      log "LOGOUT_CONFIRM=0"
+    fi
+    tap_text "Cancel" || back
+    sleep 2
+  else
+    log "LOGOUT_CONFIRM=0 (row not tappable)"
+  fi
+  back; sleep 2
+fi
 
 # ---- Home at font_scale 1.3 (budget-phone accessibility) ----
 # Force-stop first, then change font_scale and let the global config
@@ -455,6 +472,14 @@ if ! wait_for_app; then
   exit 1
 fi
 shot 08_picker_font130
+dumpwin 08_picker_font130
+# Quick Post pinned proof at font-scale 1.3: label present on home
+# (screenshot judges clipping; this logs presence for the vote).
+if grep -q "Quick Post" emulator_dumps/08_picker_font130.xml; then
+  log "QUICK_POST_FONT130=1"
+else
+  log "QUICK_POST_FONT130=0"
+fi
 capture_settings 08b_settings_font130
 adb shell settings put system font_scale 1.0
 

@@ -312,17 +312,24 @@ dismiss_permission
 shot 01_picker
 dumpwin 01_picker
 
-# The New video / Edit photo cards sit at the fold on this frame:
-# their labels are clipped by the scroll viewport in 01 (label
-# bounds end at the viewport bottom). Scroll the home content up
-# and shoot again so the labels can be judged in full — if they
-# are still clipped here, that is real in-app clipping, not fold
-# position. Scroll back to the top before tapping Quick Post.
-adb shell input swipe 360 1000 360 550 300
+# Scroll the home content up and shoot again so the tools labels
+# can be judged in full — if they are still clipped here, that is
+# real in-app clipping, not fold position. The swipe must start
+# inside the scroll viewport (above the pinned Quick Post button,
+# y~934-1046); starting on Quick Post does not scroll (01b was
+# byte-identical to 01 in run 49255903776). Log whether the dump
+# actually changed as scroll evidence. Scroll back to the top
+# before tapping Quick Post.
+adb shell input swipe 360 880 360 480 300
 sleep 2
 shot 01b_home_scrolled
 dumpwin 01b_home_scrolled
-adb shell input swipe 360 550 360 1000 300
+if cmp -s emulator_dumps/01_picker.xml emulator_dumps/01b_home_scrolled.xml; then
+  echo "HOME_SCROLLED=0 (01b dump identical to 01)"
+else
+  echo "HOME_SCROLLED=1"
+fi
+adb shell input swipe 360 480 360 880 300
 sleep 2
 
 # ---- System photo picker (reachable without any media) ----

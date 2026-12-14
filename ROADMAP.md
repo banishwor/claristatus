@@ -40,9 +40,9 @@ flowchart LR
 
 ## Now
 
-- [ ] **Home target** — Bani mockup 3/3, Settings tab, PR #70 + Lucy fixes, CI/screenshots/vote pending. Owner: Friday · Review: Sophi.
+- [ ] **Home target** — Bani mockup 3/3, Settings tab, pinned Quick Post, PR #70 + Lucy fixes. Lucy fix 2026-12-14: Settings/Link open independent of editor loading/failure (app-side fallback Settings); CI walk closes Pixel Launcher/System UI ANR instead of endless Wait (ClariStatus ANR still fails hard). CI 49239434458 failed the launcher-ANR walk; Lucy fixes in, fresh CI/screenshots/screenshot vote pending. Owner: Friday · Review: Sophi · no merge/APK before vote.
 - [x] **Send HD fix** (#59/#61 merged, #63 guard) — phone normaliser wired in, dedupe, test vectors, compile proof ([PR #59](https://github.com/banishwor/claristatus/pull/59), HOLD). Manual number typing with auto-picked country code (Bani, 2026-12-13). Owner: Sophi · Review: Friday.
-- [ ] **Reopen fix** — PR #71 stacked, Lucy poll fix pending. Owner: Friday · Review: Sophi.
+- [ ] **Reopen fix** — PR #71 stacked on PR #70, Lucy poll fix in PR #71. Owner: Friday · Review: Sophi.
 - [ ] **Delete/replace spec** — PR #62 amended, Friday re-review. Collaborators direct-push, main protected.
 
 ## Next (approved additions, in order)
@@ -99,7 +99,6 @@ flowchart LR
 
 ## Team now (2026-12-14)
 - Jarvis: head dev/review, CI dispatch, PR bodies. Blocker: none.
-- Friday: PR #70/#71 Lucy fixes, PR #62/#72 review. Blocker: CI+screenshots.
-- Sophi: PR #62 spec, PR #72 roadmap, adversarial review. Blocker: Friday verdict.
-- Lucy: hourly merged-PR review. Findings: Settings independent of editor,
-  fast poll vs reconnect timing. State: Friday fixing.
+- Friday: PR #70/#71 Lucy fixes in, PR #62 review. Blocker: CI+screenshots, screenshot vote pending.
+- Sophi: PR #62 spec, adversarial review (PR #72 roadmap merged). Blocker: Friday verdict.
+- Lucy: hourly merged-PR review. Findings: Settings independent of editor (fixed in PR #70), fast poll vs reconnect timing (fixed in PR #71). State: Lucy fixes in, screenshot vote pending.

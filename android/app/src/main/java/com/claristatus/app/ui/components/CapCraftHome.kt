@@ -1,12 +1,14 @@
 package com.claristatus.app.ui.components
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -64,9 +66,7 @@ fun CapCraftHome(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showPairing by remember { mutableStateOf(false) }
     val phase = rememberWhatsAppPhase()
-    val needsLink = phase in listOf(
-        "logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error"
-    )
+    val needsLink = phaseNeedsLink(phase)
 
     LaunchedEffect(Unit) {
         ready = CapCraftEngine.init(context).await()
@@ -108,6 +108,21 @@ fun CapCraftHome(
                 )
                 MediaPickerHost()
             }
+        } else if (settingsOpensWithoutEditor(tab, ready?.isSuccess == true)) {
+            // Lucy finding (PR #70): the status chip and the Quick
+            // Post Link path select Settings (tab 2), but Settings
+            // lived only inside the editor-ready HomeScreen, so on
+            // editor loading/failure nothing opened. Settings and
+            // WhatsApp linking must not depend on the editor engine:
+            // render the app-side Settings surface until the engine
+            // is ready, then the library Settings tab takes over.
+            EditorIndependentSettings(
+                phase = phase,
+                editorFailed = ready?.isFailure == true,
+                onLink = { showPairing = true },
+                onHome = { tab = 0 },
+                modifier = modifier
+            )
         } else when (val r = ready) {
             null -> HomeShell(header, quickPost, modifier) {
                 CircularProgressIndicator(color = AccentCyan)
@@ -142,7 +157,9 @@ fun CapCraftHome(
                 },
                 onFailure = {
                     // Editor engine failed: Quick Post must not be
-                    // blocked by editing.
+                    // blocked by editing, and Settings/Link stay
+                    // reachable via the chip (tab 2 renders
+                    // EditorIndependentSettings above).
                     HomeShell(header, quickPost, modifier) {
                         Text(
                             "The editor could not start. Quick Post still works.",
@@ -155,6 +172,142 @@ fun CapCraftHome(
     }
     if (showPairing) {
         RustPostDialog(emptyList(), { showPairing = false }, pairingOnly = true)
+    }
+}
+
+/** Phases where Quick Post must route to Link (Settings), not the picker. */
+internal fun phaseNeedsLink(phase: String): Boolean = phase in listOf(
+    "logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error"
+)
+
+/**
+ * True when Settings is selected but the editor engine has not
+ * started successfully (still loading, or failed): the app-side
+ * Settings surface renders instead of the editor-gated HomeScreen,
+ * so the chip / Quick Post Link path always opens something.
+ */
+internal fun settingsOpensWithoutEditor(tab: Int, editorSucceeded: Boolean): Boolean =
+    tab == 2 && !editorSucceeded
+
+/**
+ * Settings without the editor engine (Lucy finding, PR #70): the
+ * same Account / App / About rows the library Settings tab hosts,
+ * composed app-side so an unlinked install can link WhatsApp even
+ * when the editor is still starting or failed to start. No editor
+ * native calls are made here. Once the engine is ready the library
+ * Settings tab (with Clear cache) replaces this surface.
+ */
+@Composable
+private fun EditorIndependentSettings(
+    phase: String,
+    editorFailed: Boolean,
+    onLink: () -> Unit,
+    onHome: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler(onBack = onHome)
+    val dark = isSystemInDarkTheme()
+    val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
+    val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
+    Column(
+        modifier.fillMaxSize()
+            .background(if (dark) Color.Black else Color.White)
+            .statusBarsPadding().navigationBarsPadding()
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onHome) { Text("‹ Home", color = ink) }
+            Text(
+                "Settings", color = ink, fontSize = 22.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Column(
+            Modifier.fillMaxWidth().weight(1f)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Text(
+                if (editorFailed) {
+                    "The editor could not start. Quick Post and " +
+                        "WhatsApp linking still work."
+                } else {
+                    "The editor is still starting. WhatsApp linking " +
+                        "already works."
+                },
+                color = muted, fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+            )
+            SettingsSectionNative("Account")
+            AccountSettingsRows(phase = phase, onLink = onLink)
+            SettingsSectionNative("App")
+            UpdateSettingsRow()
+            SettingsSectionNative("About")
+            LicencesRows()
+            Box(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+                AboutClariStatus()
+            }
+        }
+    }
+}
+
+/** Muted section label matching the library Settings tab. */
+@Composable
+private fun SettingsSectionNative(label: String) {
+    val muted = if (isSystemInDarkTheme()) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
+    Text(
+        label, color = muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 4.dp)
+    )
+}
+
+/**
+ * Licences from the shipped assets, expandable in place, so the
+ * AGPL notices stay reachable while the editor engine is down
+ * (the library Licences page is editor-gated with the rest).
+ */
+@Composable
+private fun LicencesRows() {
+    val context = LocalContext.current
+    val files = remember {
+        runCatching { context.assets.list("licences")?.sorted().orEmpty() }
+            .getOrDefault(emptyList())
+    }
+    var expanded by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf<String?>(null) }
+    val muted = if (isSystemInDarkTheme()) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
+    SettingsRowNative(label = "Licences", value = null) {
+        expanded = !expanded
+        if (!expanded) open = null
+    }
+    if (expanded) {
+        if (files.isEmpty()) {
+            Text(
+                "No licence files found.", color = muted, fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+            )
+        }
+        files.forEach { file ->
+            SettingsRowNative(label = file, value = null) {
+                open = if (open == file) null else file
+            }
+            if (open == file) {
+                val text = remember(file) {
+                    runCatching {
+                        context.assets.open("licences/$file")
+                            .bufferedReader().readText()
+                    }.getOrDefault("")
+                }
+                SelectionContainer {
+                    Text(
+                        text, color = muted, fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
     }
 }
 

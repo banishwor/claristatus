@@ -78,16 +78,28 @@ grab_dump() {
   adb exec-out cat /sdcard/dump.xml > /tmp/dump.xml 2>/dev/null
 }
 
-# The emulator's System UI can ANR under load ("System UI isn't
-# responding"), which swallows every tap and leaves the walk
-# photographing one frozen screen while the job still exits 0. Detect
-# the dialog from the hierarchy dump and tap "Wait".
+# The emulator's Pixel Launcher / System UI can ANR under load,
+# covering a rendered home; the dump then contains only the ANR
+# window, so wait_for_app never sees Quick Post (run 49239434458).
+# Tapping "Wait" forever never clears a wedged launcher, so for
+# those two owners tap "Close app" instead — emulator-only, the
+# launcher restarts and the app underneath is revealed. A
+# ClariStatus ANR is never dismissed: it fails hard (wait_for_app
+# checks for it explicitly). Unknown owners keep the old "Wait".
 dismiss_anr() {
   local attempt=0
   while [ $attempt -lt 3 ]; do
     grab_dump
-    if grep -q "isn't responding" /tmp/dump.xml 2>/dev/null; then
-      log "ANR dialog present — tapping Wait (attempt $((attempt + 1)))"
+    if grep -q "ClariStatus isn't responding\|$PKG isn't responding" /tmp/dump.xml 2>/dev/null; then
+      log "APP ANR (ClariStatus) — not dismissing, failing hard"
+      return 1
+    elif grep -q "Pixel Launcher isn't responding\|System UI isn't responding" /tmp/dump.xml 2>/dev/null; then
+      log "Launcher/SystemUI ANR dialog present — tapping Close app (attempt $((attempt + 1)))"
+      tap_text "Close app" || tap_text "Wait" || true
+      sleep 3
+      attempt=$((attempt + 1))
+    elif grep -q "isn't responding" /tmp/dump.xml 2>/dev/null; then
+      log "ANR dialog present (unknown owner) — tapping Wait (attempt $((attempt + 1)))"
       tap_text "Wait" || true
       sleep 3
       attempt=$((attempt + 1))
@@ -95,7 +107,7 @@ dismiss_anr() {
       return 0
     fi
   done
-  log "ANR dialog still present after 3 Wait taps"
+  log "ANR dialog still present after 3 dismiss attempts"
   return 1
 }
 

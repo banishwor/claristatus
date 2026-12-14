@@ -25,7 +25,7 @@ env:
   CARGO_INCREMENTAL: 0
   GGML_NATIVE: "OFF"
   NDK_VERSION: 29.0.14206865
-  CAPCRAFT_PIN: 321730104d8c2c36ca193121791cb7c83d573ee7
+  CAPCRAFT_PIN: 186d788a1d1275cc3a260d54e407e7689ad773e1
 
 jobs:
   build-capcraft-apk:
@@ -154,7 +154,7 @@ jobs:
           BADGING=$($BT/aapt2 dump badging $APK)
           echo "$BADGING" | grep -E "^package:|sdkVersion:|targetSdkVersion:|launchable-activity|application-label:" || true
           echo "$BADGING" | grep -q "name='com.claristatus.app.combined'" || { echo "::error::unexpected package"; exit 1; }
-          echo "$BADGING" | grep -q "versionCode='11'" || { echo "::error::versionCode != 11"; exit 1; }
+          echo "$BADGING" | grep -q "versionCode='12'" || { echo "::error::versionCode != 12"; exit 1; }
           # aapt2 (build-tools 37) prints minSdkVersion, older prints sdkVersion.
           echo "$BADGING" | grep -E "^(minSdkVersion|sdkVersion):" || true
           echo "$BADGING" | grep -qE "^(minSdkVersion|sdkVersion):'29'" || { echo "::error::minSdk != 29"; exit 1; }

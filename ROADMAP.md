@@ -2,7 +2,7 @@
 
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >
-> Last updated: 2026-12-13 · Latest release: [r13](https://github.com/banishwor/claristatus/releases/tag/v1.1.0-combined-20261213-r13) · Main: `1e094fe`
+> Last updated: 2026-12-14 · Latest release: r14 (r15 pending) · Main: `11ec7f2`
 
 ## What ClariStatus is
 

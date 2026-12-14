@@ -447,7 +447,7 @@ capture_settings 07b_settings
 if open_settings; then
   if tap_text "Logout / re-link"; then
     sleep 2; shot 07c_logout_confirm; dumpwin 07c_logout_confirm
-    if grep -q "Logout / re-link?" emulator_dumps/07c_logout_confirm.xml; then
+    if grep -qF "Logout / re-link WhatsApp?" emulator_dumps/07c_logout_confirm.xml; then
       log "LOGOUT_CONFIRM=1"
     else
       log "LOGOUT_CONFIRM=0"

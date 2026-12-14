@@ -5,7 +5,7 @@
 # by line in separate shells, so the whole walk lives in this file).
 #
 # Honest scope: without a picked video the app only exposes the home
-# screen (Variant A hero + Quick Post pill) and the system photo
+# screen (target home + pinned Quick Post) and the system photo
 # picker Quick Post opens. The editor
 # card, trim dialog and companion send dialog all require a selected
 # video, so the walk makes ONE best-effort attempt with a generated
@@ -78,16 +78,28 @@ grab_dump() {
   adb exec-out cat /sdcard/dump.xml > /tmp/dump.xml 2>/dev/null
 }
 
-# The emulator's System UI can ANR under load ("System UI isn't
-# responding"), which swallows every tap and leaves the walk
-# photographing one frozen screen while the job still exits 0. Detect
-# the dialog from the hierarchy dump and tap "Wait".
+# The emulator's Pixel Launcher / System UI can ANR under load,
+# covering a rendered home; the dump then contains only the ANR
+# window, so wait_for_app never sees Quick Post (run 49239434458).
+# Tapping "Wait" forever never clears a wedged launcher, so for
+# those two owners tap "Close app" instead — emulator-only, the
+# launcher restarts and the app underneath is revealed. A
+# ClariStatus ANR is never dismissed: it fails hard (wait_for_app
+# checks for it explicitly). Unknown owners keep the old "Wait".
 dismiss_anr() {
   local attempt=0
   while [ $attempt -lt 3 ]; do
     grab_dump
-    if grep -q "isn't responding" /tmp/dump.xml 2>/dev/null; then
-      log "ANR dialog present — tapping Wait (attempt $((attempt + 1)))"
+    if grep -q "ClariStatus isn't responding\|$PKG isn't responding" /tmp/dump.xml 2>/dev/null; then
+      log "APP ANR (ClariStatus) — not dismissing, failing hard"
+      return 1
+    elif grep -q "Pixel Launcher isn't responding\|System UI isn't responding" /tmp/dump.xml 2>/dev/null; then
+      log "Launcher/SystemUI ANR dialog present — tapping Close app (attempt $((attempt + 1)))"
+      tap_text "Close app" || tap_text "Wait" || true
+      sleep 3
+      attempt=$((attempt + 1))
+    elif grep -q "isn't responding" /tmp/dump.xml 2>/dev/null; then
+      log "ANR dialog present (unknown owner) — tapping Wait (attempt $((attempt + 1)))"
       tap_text "Wait" || true
       sleep 3
       attempt=$((attempt + 1))
@@ -95,7 +107,7 @@ dismiss_anr() {
       return 0
     fi
   done
-  log "ANR dialog still present after 3 Wait taps"
+  log "ANR dialog still present after 3 dismiss attempts"
   return 1
 }
 
@@ -300,17 +312,24 @@ dismiss_permission
 shot 01_picker
 dumpwin 01_picker
 
-# The New video / Edit photo cards sit at the fold on this frame:
-# their labels are clipped by the scroll viewport in 01 (label
-# bounds end at the viewport bottom). Scroll the home content up
-# and shoot again so the labels can be judged in full — if they
-# are still clipped here, that is real in-app clipping, not fold
-# position. Scroll back to the top before tapping Quick Post.
-adb shell input swipe 360 1000 360 550 300
+# Scroll the home content up and shoot again so the tools labels
+# can be judged in full — if they are still clipped here, that is
+# real in-app clipping, not fold position. The swipe must start
+# inside the scroll viewport (above the pinned Quick Post button,
+# y~934-1046); starting on Quick Post does not scroll (01b was
+# byte-identical to 01 in run 49255903776). Log whether the dump
+# actually changed as scroll evidence. Scroll back to the top
+# before tapping Quick Post.
+adb shell input swipe 360 880 360 480 300
 sleep 2
 shot 01b_home_scrolled
 dumpwin 01b_home_scrolled
-adb shell input swipe 360 550 360 1000 300
+if cmp -s emulator_dumps/01_picker.xml emulator_dumps/01b_home_scrolled.xml; then
+  echo "HOME_SCROLLED=0 (01b dump identical to 01)"
+else
+  echo "HOME_SCROLLED=1"
+fi
+adb shell input swipe 360 480 360 880 300
 sleep 2
 
 # ---- System photo picker (reachable without any media) ----
@@ -409,16 +428,16 @@ adb shell settings put system accelerometer_rotation 1
 sleep 3
 
 open_settings() {
-  # Settings gear has contentDescription "Settings"; tap_text matches text/desc.
+  # Settings is a bottom tab now (Me renamed, gear glyph); tap its label.
   if tap_text "Settings"; then sleep 3; return 0; fi
-  log "MISS Settings gear"; return 1
+  log "MISS Settings tab"; return 1
 }
 
 capture_settings() {
   name="$1"
   if open_settings; then
     dumpwin "$name"
-    if grep -q "Licences\|Logout / re-link WhatsApp" "emulator_dumps/$name.xml"; then
+    if grep -q "Licences\|Logout / re-link" "emulator_dumps/$name.xml"; then
       log "SETTINGS_CAPTURED=1 $name"; shot "$name"; back; sleep 2
     else
       log "SETTINGS_CAPTURED=0 $name"; mv "emulator_dumps/$name.xml" "emulator_dumps/${name}_miss.xml" 2>/dev/null; shot "${name}_miss"
@@ -428,8 +447,25 @@ capture_settings() {
   fi
 }
 
-# ---- Settings dialog (default font) ----
+# ---- Settings tab (default font) ----
 capture_settings 07b_settings
+
+# ---- Logout confirm: nothing clears until Logout; Cancel dismisses ----
+if open_settings; then
+  if tap_text "Logout / re-link"; then
+    sleep 2; shot 07c_logout_confirm; dumpwin 07c_logout_confirm
+    if grep -qF "Logout / re-link WhatsApp?" emulator_dumps/07c_logout_confirm.xml; then
+      log "LOGOUT_CONFIRM=1"
+    else
+      log "LOGOUT_CONFIRM=0"
+    fi
+    tap_text "Cancel" || back
+    sleep 2
+  else
+    log "LOGOUT_CONFIRM=0 (row not tappable)"
+  fi
+  back; sleep 2
+fi
 
 # ---- Home at font_scale 1.3 (budget-phone accessibility) ----
 # Force-stop first, then change font_scale and let the global config
@@ -455,6 +491,14 @@ if ! wait_for_app; then
   exit 1
 fi
 shot 08_picker_font130
+dumpwin 08_picker_font130
+# Quick Post pinned proof at font-scale 1.3: label present on home
+# (screenshot judges clipping; this logs presence for the vote).
+if grep -q "Quick Post" emulator_dumps/08_picker_font130.xml; then
+  log "QUICK_POST_FONT130=1"
+else
+  log "QUICK_POST_FONT130=0"
+fi
 capture_settings 08b_settings_font130
 adb shell settings put system font_scale 1.0
 

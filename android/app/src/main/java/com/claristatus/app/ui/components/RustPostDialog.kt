@@ -5,6 +5,12 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,7 +20,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -692,42 +705,133 @@ fun RecentProjectsCard() {
     }
 }
 
+/**
+ * Check-for-updates as an inline Settings row (Account/App/About
+ * sections, updates inline — Friday's call, Jarvis accepted): same
+ * release check as the old dialog card, status/download expand under
+ * the row, no sub-page. Colours mirror CapCraft's Settings rows.
+ */
 @Composable
-fun UpdateCard() {
+fun UpdateSettingsRow() {
     val context = LocalContext.current
     var status by remember { mutableStateOf<String?>(null) }
     var apkUrl by remember { mutableStateOf<String?>(null) }
     var generation by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
-    Surface(color = ObsidianCard, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, ObsidianBorder), modifier = Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-        TextButton(onClick = {
-            apkUrl = null; generation++; val gen = generation
-            scope.launch {
-                status = "Checking for updates…"
-                val json = withContext(Dispatchers.IO) {
-                    runCatching { val c = java.net.URL("https://api.github.com/repos/banishwor/claristatus/releases?per_page=20").openConnection() as java.net.HttpURLConnection; c.connectTimeout=8000; c.readTimeout=8000; c.setRequestProperty("User-Agent","ClariStatus"); c.inputStream.bufferedReader().readText() }.getOrNull()
-                }
-                if (gen != generation) return@launch
-                if (json == null) { status = "Update check failed — try manual download"; return@launch }
-                val segs = Regex(""""tag_name"\s*:\s*"([^"]+)"""").findAll(json).toList()
-                val releases = segs.mapIndexed { i, m -> Triple(m.groupValues[1], json.substring(m.range.first, segs.getOrNull(i+1)?.range?.first ?: json.length).let { com.claristatus.app.domain.UpdateChecker.isDraftSegment(it) }, json.substring(m.range.first, segs.getOrNull(i+1)?.range?.first ?: json.length)) }
-                val best = releases.filter { !it.second }.maxByOrNull { com.claristatus.app.domain.UpdateChecker.releaseNumber(it.first) ?: -1 }
-                val tag = best?.first ?: ""
-                val vc = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrNull()?.takeIf { it in 1 until Int.MAX_VALUE.toLong() }?.toInt()
-                if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isNewer(tag, vc)) {
-                    apkUrl = com.claristatus.app.domain.UpdateChecker.apkAssetUrl(best.third)
-                    status = if (apkUrl != null) "Update available: $tag" else "Update found but download unavailable — try manual download"
-                } else status = if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isValidTag(tag)) "Up to date" else "Update check failed — unrecognised release"
+    val dark = isSystemInDarkTheme()
+    val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
+    val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
+    val hairline = if (dark) Color(0xFF2A2A2E) else Color(0xFFECECEE)
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 60.dp)
+                .clickable(onClick = {
+                    apkUrl = null; generation++; val gen = generation
+                    scope.launch {
+                        status = "Checking for updates…"
+                        val json = withContext(Dispatchers.IO) {
+                            runCatching { val c = java.net.URL("https://api.github.com/repos/banishwor/claristatus/releases?per_page=20").openConnection() as java.net.HttpURLConnection; c.connectTimeout=8000; c.readTimeout=8000; c.setRequestProperty("User-Agent","ClariStatus"); c.inputStream.bufferedReader().readText() }.getOrNull()
+                        }
+                        if (gen != generation) return@launch
+                        if (json == null) { status = "Update check failed — try manual download"; return@launch }
+                        val segs = Regex("\"tag_name\"\\s*:\\s*\"([^\"]+)\"").findAll(json).toList()
+                        val releases = segs.mapIndexed { i, m -> Triple(m.groupValues[1], json.substring(m.range.first, segs.getOrNull(i+1)?.range?.first ?: json.length).let { com.claristatus.app.domain.UpdateChecker.isDraftSegment(it) }, json.substring(m.range.first, segs.getOrNull(i+1)?.range?.first ?: json.length)) }
+                        val best = releases.filter { !it.second }.maxByOrNull { com.claristatus.app.domain.UpdateChecker.releaseNumber(it.first) ?: -1 }
+                        val tag = best?.first ?: ""
+                        val vc = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrNull()?.takeIf { it in 1 until Int.MAX_VALUE.toLong() }?.toInt()
+                        if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isNewer(tag, vc)) {
+                            apkUrl = com.claristatus.app.domain.UpdateChecker.apkAssetUrl(best.third)
+                            status = if (apkUrl != null) "Update available: $tag" else "Update found but download unavailable — try manual download"
+                        } else status = if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isValidTag(tag)) "Up to date" else "Update check failed — unrecognised release"
+                    }
+                })
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Check for updates", color = ink, fontSize = 16.sp)
+                status?.let { Text(it, color = muted, fontSize = 13.sp) }
             }
-        }) { Text("Check for updates", color = TextPrimary) }
-        status?.let { Text(it, color = TextSecondary, fontSize = 13.sp) }
+            Text("›", color = muted, fontSize = 20.sp)
+        }
         apkUrl?.let { url ->
             TextButton(onClick = {
                 // Browser download + system installer prompt; never silent.
                 context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-            }) { Text("Download update", color = TextPrimary) }
+            }, modifier = Modifier.padding(start = 12.dp)) { Text("Download update") }
+        }
+        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(hairline))
+    }
+}
+
+/** True when there is at least one recent conversion to tile. */
+@Composable
+fun rememberHasConversions(): Boolean {
+    val context = LocalContext.current
+    return remember { com.claristatus.app.domain.RecentProjects.list(context).isNotEmpty() }
+}
+
+/**
+ * Recent-conversion tiles for the home Recent projects strip:
+ * thumbnail (gradient fallback), Posted pill, Repost affordance.
+ * Tap reposts through the same dialog as the old card; long-press
+ * deletes (metadata + copy) behind a confirm.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ConversionTiles() {
+    val context = LocalContext.current
+    var items by remember { mutableStateOf(com.claristatus.app.domain.RecentProjects.list(context)) }
+    var repost by remember { mutableStateOf<com.claristatus.app.domain.RecentProject?>(null) }
+    var deleting by remember { mutableStateOf<com.claristatus.app.domain.RecentProject?>(null) }
+    items.take(12).forEach { item ->
+        val thumb by produceState<Bitmap?>(null, item.convertedPath) {
+            value = ThumbnailExtractor.extractFrame(context, Uri.fromFile(File(item.convertedPath)), 0L, 160, 160)
+        }
+        Box(
+            Modifier.size(76.dp, 70.dp).clip(RoundedCornerShape(6.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF27B9D9), Color(0xFF8B7CF2))))
+                .combinedClickable(onClick = { repost = item }, onLongClick = { deleting = item })
+        ) {
+            thumb?.let {
+                Image(it.asImageBitmap(), contentDescription = null,
+                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+            Surface(
+                color = Color(0xFF00A651), shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.align(Alignment.TopStart).padding(4.dp)
+            ) {
+                Text("Posted", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
+            }
+            Column(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000))))
+                    .padding(horizontal = 5.dp, vertical = 3.dp)
+            ) {
+                Text(item.label, color = Color.White, fontSize = 10.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+                Text("Repost", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
         }
     }
+    repost?.let { item ->
+        RustPostDialog(parts = listOf(RustPostPart(File(item.convertedPath), 0L, 0, 0)),
+            onDismiss = { repost = null })
+    }
+    deleting?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete conversion?") },
+            text = { Text("Removes ${item.label} from Recent projects and deletes the converted copy.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    com.claristatus.app.domain.RecentProjects.delete(context, item.id)
+                    items = com.claristatus.app.domain.RecentProjects.list(context)
+                    deleting = null
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
+        )
     }
 }

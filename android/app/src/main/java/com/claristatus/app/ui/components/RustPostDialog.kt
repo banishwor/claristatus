@@ -586,6 +586,40 @@ object WhatsAppPhaseCache {
  */
 internal fun phaseAfterPoll(polledPhase: String?): String = polledPhase ?: "checking"
 
+/**
+ * Chip poll interval (reopen slice 1): bounded-fast (500 ms) until the
+ * first connected reading, capped at 30 s, then the steady 2 s.
+ * Terminal phases never fast-poll. Display timing only: reconnect
+ * starts are gated separately by [shouldRestartSession] so the fast
+ * poll cannot speed them up (Lucy finding, PR #71), and
+ * phaseAfterPoll still forbids stale Connected.
+ */
+internal fun pollIntervalMs(phase: String, elapsedMs: Long, connectedOnce: Boolean): Long {
+    if (connectedOnce || phase == "connected") return 2_000L
+    if (phase in listOf(
+            "logged-out", "pair-code-error", "pair-code-expired",
+            "pair-error", "error", "stream-replaced", "temporary-ban",
+            "client-outdated"
+        )
+    ) return 2_000L
+    return if (elapsedMs < 30_000L) 500L else 2_000L
+}
+
+/**
+ * Reconnect-start gate (Lucy finding, PR #71): the fast 500 ms chip
+ * poll shares its loop with the reconnect trigger, so without this
+ * gate nativeStart attempts would run four times as often as the
+ * old steady 2 s loop. Status checks stay fast; a start attempt is
+ * allowed at most once per [RESTART_MIN_INTERVAL_MS] (the pre-fast-
+ * poll cadence), and only while the session is starting/disconnected.
+ * [msSinceLastStart] is measured from the last attempt's completion.
+ */
+internal const val RESTART_MIN_INTERVAL_MS: Long = 2_000L
+
+internal fun shouldRestartSession(phase: String, msSinceLastStart: Long): Boolean =
+    phase in listOf("starting", "disconnected") &&
+        msSinceLastStart >= RESTART_MIN_INTERVAL_MS
+
 /** Session health card: connected/resuming/terminal, no phone shown. */
 @Composable
 fun SessionHealthCard() {

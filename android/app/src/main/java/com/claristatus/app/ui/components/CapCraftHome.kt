@@ -1,6 +1,7 @@
 package com.claristatus.app.ui.components
 
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import io.github.artcraftandroid.capcraft.ui.home.HomeScreen
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -61,7 +63,9 @@ fun CapCraftHome(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var ready by remember { mutableStateOf<Result<Unit>?>(null) }
+    // Process-wide ready: activity recreation seeds from the flow
+    // synchronously, so the home body never flashes the spinner again.
+    val ready by EngineReady.state.collectAsState()
     var editor by remember { mutableStateOf<Triple<String, List<Uri>, String?>?>(null) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showPairing by remember { mutableStateOf(false) }
@@ -69,7 +73,7 @@ fun CapCraftHome(
     val needsLink = phaseNeedsLink(phase)
 
     LaunchedEffect(Unit) {
-        ready = CapCraftEngine.init(context).await()
+        EngineReady.state.value = CapCraftEngine.init(context).await()
     }
     DisposableEffect(onEditorExported) {
         ClariStatusHandoff.update(
@@ -309,6 +313,11 @@ private fun LicencesRows() {
             }
         }
     }
+}
+
+/** Engine readiness for the process; survives activity recreation. */
+private object EngineReady {
+    val state = MutableStateFlow<Result<Unit>?>(null)
 }
 
 private val AccentCyan = Color(0xFF00CAE0)
@@ -582,15 +591,30 @@ private fun rememberWhatsAppPhase(): String {
         withContext(Dispatchers.IO) {
             SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
         }
+        // Reconnect timing is separate from status polling (Lucy
+        // finding, PR #71): polls may run every 500 ms, but start
+        // attempts keep the old 2 s cadence, measured from the last
+        // attempt's completion (the initial resume above counts).
+        // Both timers read elapsedRealtime, not the wall clock, so a
+        // clock correction cannot pause retries or stretch the
+        // 30 s fast-poll window (Lucy finding, PR #71).
+        var lastStartAt = SystemClock.elapsedRealtime()
+        val pollStartedAt = SystemClock.elapsedRealtime()
+        var connectedOnce = phase == "connected"
         while (true) {
             phase = poll()
             WhatsAppPhaseCache.lastKnown = phase
-            if (phase in listOf("starting", "disconnected")) {
+            if (phase == "connected") connectedOnce = true
+            if (shouldRestartSession(
+                    phase, SystemClock.elapsedRealtime() - lastStartAt
+                )
+            ) {
                 withContext(Dispatchers.IO) {
                     SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
                 }
+                lastStartAt = SystemClock.elapsedRealtime()
             }
-            delay(2_000)
+            delay(pollIntervalMs(phase, SystemClock.elapsedRealtime() - pollStartedAt, connectedOnce))
         }
     }
     return phase

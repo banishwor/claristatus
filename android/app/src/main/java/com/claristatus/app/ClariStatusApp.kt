@@ -4,12 +4,14 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import io.github.artcraftandroid.capcraft.CapCraftEngine
 
 /**
- * Plain Application: the CapCraft editor library no longer needs an
- * Application subclass (its engine init is the CapCraftEngine singleton,
- * started lazily on first editor open), so quick convert + post pays
- * nothing for the editor.
+ * Application: starts the CapCraft engine init asynchronously in
+ * onCreate (reopen slice 1) so the native-library load overlaps
+ * activity creation instead of starting after the home header
+ * composes. init() itself launches on an IO scope and returns at
+ * once; nothing here blocks on it, and Quick Post never waits for it.
  */
 class ClariStatusApp : Application() {
 
@@ -20,6 +22,7 @@ class ClariStatusApp : Application() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        CapCraftEngine.init(this)
     }
 
     private fun createNotificationChannel() {

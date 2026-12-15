@@ -50,6 +50,13 @@ graph TD
 
 ## ✨ Key Features
 
+### Current app (r16)
+* **On-phone WhatsApp posting** is the primary route (whatsapp-rust client, pair once); PC companion and hosted companion are fallbacks.
+* **CapCraft editor** inside the app (`capcraft/` folder, AGPL): advanced edit, **Post HD** straight to Status/Send HD, or **Export** to gallery then Post to WhatsApp from the Saved page.
+* **Quick Post** pinned on home: convert + HD status in one tap. Basic edit (trim/text/filter/speed) is the next step.
+* Home: hero with 1080p Full quality badge, WhatsApp connection chip, tools + View all, Recent projects/repost, Settings tab with link/logout, licences and in-app updates.
+
+
 ### 📱 Android App (`android/`)
 * **💎 Pure Status Quality**: Outputs calibrated 1080p FHD (`1152 × 1920`) and 720p HD (`768 × 1280`) with `moov` faststart and Rec.709 color preservation.
 * **📐 Landscape Framing & Fullscreen Rotation**:
@@ -66,7 +73,7 @@ graph TD
   * Multi-interface UDP broadcast (`port 3001`) + parallel HTTP subnet sweep (`port 3000`) automatically locates your PC Companion on both home Wi-Fi and Mobile Hotspot (`192.168.43.x`).
   * Built-in Mobile Hotspot troubleshooting guide inside the send dialog to bypass router AP/Client Isolation.
 * **⚡ Hardware Accelerated & 100% Offline**: Uses AndroidX Media3 Transformer and native `MediaCodec` inside a foreground service.
-* **🌑 Dark-only theme**: The Android app always uses its dark Obsidian theme; there is no light theme.
+* **🎨 Theme**: Light home, dark editor (Bani verdict 2026-12-15); no theme toggle for now.
 * **☎️ WhatsApp number validation**: The companion send dialog checks the recipient number before sending — enter the country code plus number (for example `919876543210`); malformed numbers are flagged inline, and a 10-digit number warns that the country code looks missing.
 * **📍 PC address follows discovery**: When discovery finds the PC at a new address, the dialog's PC IP field updates to match — unless you have hand-edited the field, in which case your typed address is left untouched.
 

@@ -347,14 +347,22 @@ class Media3VideoTranscoder(private val context: Context) {
     }
 }
 
-/** Both file conversion and direct timeline posting use the same codec policy. */
+/** Both file conversion and direct timeline posting use the same codec policy.
+ * FHD canvas 1152x1920 is 8,640 macroblocks/frame, above Level 4.1's 8,192
+ * limit, so FHD requests High 4.2; HD 768x1280 fits High 4.1. Dimensions
+ * and bitrates are unchanged. */
 internal fun statusEncoderFactory(context: Context, preset: CompressionPreset): DefaultEncoderFactory {
+    val level = if (preset.maxEdge >= TargetConfigResolver.FHD_MAX_EDGE) {
+        MediaCodecInfo.CodecProfileLevel.AVCLevel42
+    } else {
+        MediaCodecInfo.CodecProfileLevel.AVCLevel41
+    }
     val encoderSettings = VideoEncoderSettings.Builder()
         .setBitrate(preset.effectiveBitrateBps)
         .setBitrateMode(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
         .setEncodingProfileLevel(
             MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
-            MediaCodecInfo.CodecProfileLevel.AVCLevel41
+            level
         )
         .setiFrameIntervalSeconds(preset.iFrameIntervalSeconds)
         .build()

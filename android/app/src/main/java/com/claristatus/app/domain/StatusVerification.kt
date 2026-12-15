@@ -27,7 +27,13 @@ internal fun verifyStatus(file: File, w: Int, h: Int, preset: CompressionPreset,
         val profile = sps.get().toInt() and 255
         sps.get()
         val level = sps.get().toInt() and 255
-        check(profile == 100 && level == 41) { "Expected AVC High 4.1, received $profile/$level" }
+        // 1152x1920 = 8,640 macroblocks/frame exceeds Level 4.1 (8,192);
+        // FHD must report 4.2, HD 768x1280 reports 4.1.
+        val macroblocks = ((w + 15) / 16) * ((h + 15) / 16)
+        val expectedLevel = if (macroblocks > 8192) 42 else 41
+        check(profile == 100 && level == expectedLevel) {
+            "Expected AVC High ${expectedLevel / 10}.${expectedLevel % 10}, received $profile/$level"
+        }
         reader.selectTrack(video)
         if (sound) {
             check(formats[audio].getInteger(MediaFormat.KEY_SAMPLE_RATE) == 44100) { "Wrong audio sample rate" }

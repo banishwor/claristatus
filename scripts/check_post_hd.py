@@ -13,7 +13,7 @@ def require(condition, message):
         raise SystemExit(message)
 
 
-def inspect(path, size, cap, frames, silent):
+def inspect(path, size, cap, frames, silent, level):
     raw = subprocess.check_output([
         'ffprobe', '-v', 'error', '-show_streams', '-show_packets',
         '-show_entries', 'stream=index,codec_type,codec_name,width,height,profile,level,sample_rate,bit_rate:packet=stream_index,pts_time,duration_time,size,flags',
@@ -25,8 +25,8 @@ def inspect(path, size, cap, frames, silent):
                      key=lambda p: float(p['pts_time']))
     require(len(packets) == frames, f'{path}: expected {frames} frames, found {len(packets)}')
     require((video['width'], video['height']) == size, f'{path}: canvas mismatch')
-    require((video['codec_name'], video['profile'], video['level']) == ('h264', 'High', 41),
-            f'{path}: expected AVC High 4.1')
+    require((video['codec_name'], video['profile'], video['level']) == ('h264', 'High', level),
+            f'{path}: expected AVC High {level // 10}.{level % 10}')
     keys = []
     bits = [0]
     left = peak = 0
@@ -67,7 +67,8 @@ if __name__ == '__main__':
     parser.add_argument('--silent', action='store_true')
     args = parser.parse_args()
     require(0 < args.frames <= 7200, 'Invalid timeline length')
-    size, step, ceiling = ((1152, 1920), 900, 3500000) if args.preset == 'FHD' else ((768, 1280), 1800, 2500000)
+    # FHD 1152x1920 exceeds Level 4.1 macroblock limits: High 4.2. HD: High 4.1.
+    size, step, ceiling, level = ((1152, 1920), 900, 3500000, 42) if args.preset == 'FHD' else ((768, 1280), 1800, 2500000, 41)
     count, tail = divmod(args.frames, step)
     groups = [step] * count
     if tail and groups and tail < 45:
@@ -76,4 +77,4 @@ if __name__ == '__main__':
         groups.append(tail)
     require(len(args.parts) == len(groups), f'Expected frame counts {groups}')
     for name, n in zip(args.parts, groups):
-        inspect(name, size, ceiling, n, args.silent)
+        inspect(name, size, ceiling, n, args.silent, level)

@@ -312,7 +312,7 @@ fun PureStatusEditorCard(
                             )
                         }
                     }
-                    // CapCraft full editor (AGPL submodule). Optional:
+                    // CapCraft full editor (AGPL imported editor). Optional:
                     // Compress below works without it, exactly as before.
                     Surface(
                         modifier = Modifier

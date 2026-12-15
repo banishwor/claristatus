@@ -5,14 +5,14 @@ ClariStatus is free software: you can redistribute it and/or modify it under the
 terms of the GNU Affero General Public License as published by the Free Software
 Foundation, either version 3 of the License, or (at your option) any later
 version (see LICENSE). This combined work includes the CapCraft video editor
-(as a git submodule under capcraft/, with the library/handoff patch in
+(imported as a folder under capcraft/, with the library/handoff changes in
 patches/capcraft/), which is AGPL-3.0-or-later; the whole combined work is
 therefore distributed under AGPL-3.0-or-later. Earlier ClariStatus releases
 under the Source-Available (All Rights Reserved) licence are unaffected; this
 licence applies from the first release that includes CapCraft code.
 
 Corresponding source for any distributed build is this repository at the exact
-commit the build was made from, including the capcraft submodule pointer and
+commit the build was made from, including the imported capcraft tree and
 patches/capcraft/. If you interact with a modified version of this program
 over a network, you are entitled to its corresponding source under AGPL
 section 13.

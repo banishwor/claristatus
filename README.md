@@ -109,7 +109,7 @@ graph TD
 ├── LICENSE                                  # GNU AGPL-3.0-or-later
 ├── NOTICE                                   # Copyright + CapCraft/Concat notices
 ├── THIRD_PARTY_NOTICES.md                   # FFmpeg, sherpa-onnx, fonts, Media3, ...
-├── capcraft/                                # CapCraft editor (git submodule, AGPL-3.0-or-later)
+├── capcraft/                                # CapCraft editor (imported folder, AGPL-3.0-or-later)
 └── README.md
 ```
 
@@ -118,7 +118,7 @@ graph TD
 ## 🛠️ Getting Started
 
 ### 1. Build and Install the Android App
-**Prerequisites:** Android Studio or Android SDK (API 29+ minSdk — Android 10+, arm64-v8a only, JDK 21), plus the CapCraft native toolchain for the editor module (Rust + cargo-ndk, NDK 29, FFmpeg/sherpa-onnx — see `CAPCRAFT_INTEGRATION.md`; CI workflow `build-capcraft-apk.yml` is the reference build). Clone with submodules: `git clone --recurse-submodules ...` (the CapCraft library conversion lives in the submodule fork; no patches are applied at build time).
+**Prerequisites:** Android Studio or Android SDK (API 29+ minSdk — Android 10+, arm64-v8a only, JDK 21), plus the CapCraft native toolchain for the editor module (Rust + cargo-ndk, NDK 29, FFmpeg/sherpa-onnx — see `CAPCRAFT_INTEGRATION.md`; CI workflow `build-capcraft-apk.yml` is the reference build). Clone normally: `git clone ...` (the CapCraft library conversion lives in the imported `capcraft/` folder; no patches are applied at build time).
 
 ```bash
 # Clone the repository
@@ -201,12 +201,12 @@ Copyright (C) 2026 Banishwor Athokpam and the ClariStatus contributors.
 ```
 
 This combined work includes the **CapCraft** video editor
-(`bearcraft-studios/capcraft-android`, git submodule under `capcraft/`, engine
+(`bearcraft-studios/capcraft-android`, imported folder under `capcraft/`, engine
 crates from Concat), which is AGPL-3.0-or-later, so the whole combined work is
 distributed under AGPL-3.0-or-later. You may use, study, modify and redistribute
 it under that licence, provided you preserve the licence and copyright notices
 and make the complete corresponding source available (this repository at the
-exact commit built, including the submodule pointer).
+exact commit built, including the imported capcraft tree).
 Under AGPL section 13, if you run a modified version that users interact with
 over a network (for example a hosted companion), those users must be offered
 its corresponding source. The CapCraft/Concat names and icons are not

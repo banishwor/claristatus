@@ -14,10 +14,11 @@ of the licence-assets + session-recovery fix. Build proof is the
   effectively irrevocable for any release that ships CapCraft code, and AGPL
   section 13 (network use) reaches any hosted companion serving a modified
   version — see `NOTICE`.
-- **Submodule**: `capcraft/` -> banishwor/capcraft-android @
-  `321730104d8c2c36ca193121791cb7c83d573ee7` (branch
-  `claristatus/variant-a-home`, on top of `claristatus-library-handoff`, PR #1 on the fork; based on upstream
-  bearcraft-studios/capcraft-android main `31b4109`, 2026-11-04).
+- **Imported folder**: `capcraft/` contains banishwor/capcraft-android @
+  `d06b7e685f31b2cb87316899eae3a2e51104f517`, imported 2026-12-15 (step 2;
+  no longer a git submodule). Based on upstream
+  bearcraft-studios/capcraft-android main `31b4109`, 2026-11-04.
+  See `capcraft/PROVENANCE.md` for source, licence and update procedure.
 - **Library module**: `android/settings.gradle.kts` includes `:capcraft` with
   projectDir `../capcraft/src/crates/capcraft-android/android/app`;
   `android/app` depends on `project(":capcraft")`.
@@ -104,7 +105,7 @@ Manual dispatch only (no push trigger, nothing published). Adapts CapCraft's
 rust-cache, `mobile-env.sh`) plus the whatsapp-rust spike .so build (pinned
 `cb80dfc`, API 29 clang) and the persistent signer
 (`CLARISTATUS_KEYSTORE_*` secrets, same as build-spike-apk.yml). Verify
-steps assert: submodule pin, AGPL licence present, package
+steps assert: imported CapCraft provenance, AGPL licence present, package
 `com.claristatus.app.combined`, versionCode 4, minSdk 29, native libs
 (`libcapcraft_android.so`, `libclaristatus_wa_spike.so`, sherpa/onnx),
 licence assets in the APK, merged permissions, signer certificate SHA-256,

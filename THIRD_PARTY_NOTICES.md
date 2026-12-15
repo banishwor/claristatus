@@ -267,7 +267,7 @@ it on the GPU when the app first needs the card (`concat-host`'s
 
 ## ClariStatus additions
 
-- **CapCraft for Android** (git submodule `capcraft/`, pinned in `.gitmodules`):
+- **CapCraft for Android** (imported folder `capcraft/`, provenance in `capcraft/PROVENANCE.md`):
   AGPL-3.0-or-later. Copyright (c) 2026 ArtCraft Team and the CapCraft
   contributors; engine crates from Concat, copyright Jareer Abdullah and the
   Concat contributors. See `NOTICE` and `capcraft/LICENSE`,

@@ -354,7 +354,7 @@ private fun HomeHeader(phase: String, onStatusTap: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "ClariStatus", color = Color.White, fontWeight = FontWeight.Bold,
-                fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             WhatsAppStatus(phase = phase, onClick = onStatusTap)
@@ -397,7 +397,7 @@ private fun WhatsAppStatus(phase: String, onClick: () -> Unit) {
             .clickable(onClickLabel = fullLabel, onClick = onClick)
     ) {
         Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {

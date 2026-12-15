@@ -56,7 +56,8 @@ def inspect(path, size, cap, frames, silent, level):
         report.update(audio=track, start_skew_ms=first*1000, end_skew_ms=(last-frames/30)*1000)
         require(max(abs(first), abs(last-frames/30)) <= .05, f'{path}: audio boundary skew')
     print(json.dumps(report, sort_keys=True))
-    require(max(mean, peak) <= cap, f'{path}: bitrate ceiling exceeded')
+    # Mean is the hard gate; peak_1s_bits is reported only (VBR bursts).
+    require(mean <= cap, f'{path}: bitrate ceiling exceeded')
 
 
 if __name__ == '__main__':

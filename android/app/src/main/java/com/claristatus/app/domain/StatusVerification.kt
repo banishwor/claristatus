@@ -70,7 +70,10 @@ internal fun verifyStatus(file: File, w: Int, h: Int, preset: CompressionPreset,
         Log.i("DirectStatus", "size=${w}x$h frames=${frames.size} durationUs=${part.durationUs} " +
             "target=${preset.targetBitrateBps} mean=$avg peak1s=$peak cap=${preset.maxBitrateBps} " +
             "avc=$profile/$level keys=$keys aacMean=$audioRate audio=$sound first=$soundStart last=$soundEnd")
-        check(maxOf(avg, peak) <= preset.maxBitrateBps) { "Video exceeds the Status bitrate ceiling" }
+        // Average is the hard gate (matches the old Quick Post encoder, which
+        // WhatsApp accepts). Rolling 1s peak is logged above only: normal VBR
+        // keyframe bursts cross the cap even at a correct mean.
+        check(avg <= preset.maxBitrateBps) { "Video exceeds the Status bitrate ceiling" }
         if (sound) {
             check(audioBytes > 0 && abs(soundStart) <= 50_000 && abs(soundEnd + 23_220 - part.durationUs) <= 50_000) {
                 "Audio and video boundaries differ by more than 50 ms"

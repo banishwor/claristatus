@@ -232,8 +232,18 @@ PYEOF
   return 1
 }
 
-screen_w() { adb shell wm size | grep -oE '[0-9]+x[0-9]+' | head -1 | cut -dx -f1; }
-screen_h() { adb shell wm size | grep -oE '[0-9]+x[0-9]+' | head -1 | cut -dx -f2; }
+# wm size prints "Physical size: 1080x2400" before "Override size:
+# 720x1280"; taking the first match made tap_frac compute taps in the
+# physical frame while input lands in the override frame, so the
+# editor-picker tile tap fell below the tile (run 49459994554).
+screen_size() {
+  local out
+  out=$(adb shell wm size 2>/dev/null | tr -d '\r')
+  printf '%s\n' "$out" | grep -i 'Override size' | grep -oE '[0-9]+x[0-9]+' | head -1
+  printf '%s\n' "$out" | grep -oE '[0-9]+x[0-9]+' | head -1
+}
+screen_w() { screen_size | head -1 | cut -dx -f1; }
+screen_h() { screen_size | head -1 | cut -dx -f2; }
 
 tap_frac() {
   local w h
@@ -447,12 +457,49 @@ if [ "$VIDEO_PUSHED" = "1" ]; then
   if tap_text "New video"; then
     sleep 4
     shot 06e_editor_picker; dumpwin 06e_editor_picker
-    # First grid tile centre (360dp-wide frame, ~118dp tiles below the
-    # picker header); tap opens preview, whose Add starts the project.
-    tap_frac 164 300
-    sleep 3
+    # Tap the first grid tile by its dump bounds (a large clickable
+    # node below the Videos/Photos tabs): tap_frac in the physical
+    # frame missed the tile entirely (06f stayed on Albums). Tile tap
+    # opens preview; preview Add starts the project. If the tap only
+    # selected via the ring, Add (1) in the tray does the same.
+    grab_dump
+    coords=$(python3 - <<'PYEOF'
+import re, sys
+xml = open('/tmp/dump.xml', encoding='utf-8', errors='ignore').read()
+tiles = []
+for m in re.finditer(r'<node[^>]*>', xml):
+    tag = m.group(0)
+    if 'clickable="true"' not in tag:
+        continue
+    b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
+    if not b:
+        continue
+    x1, y1, x2, y2 = map(int, b.groups())
+    if x2 - x1 >= 180 and y2 - y1 >= 180 and y1 >= 300:
+        tiles.append((y1, x1, (x1 + x2) // 2, (y1 + y2) // 2))
+if tiles:
+    tiles.sort()
+    print(tiles[0][2], tiles[0][3])
+    sys.exit(0)
+sys.exit(1)
+PYEOF
+    )
+    if [ -n "$coords" ]; then
+      adb shell input tap $coords; log "TAP editor picker first tile bounds centre -> $coords"; sleep 3
+    else
+      log "MISS editor picker tile node — falling back to tap_frac"
+      tap_frac 164 357; sleep 3
+    fi
     shot 06e2_editor_preview; dumpwin 06e2_editor_preview
     tap_text "Add" || tap_text "Add (1)" || true
+    sleep 3
+    # If still on the picker (ring-select path), Add (1) is now live.
+    grab_dump
+    if grep -q "Albums" /tmp/dump.xml 2>/dev/null; then
+      log "EDITOR_BAR: still on picker after Add — retrying Add (1)"
+      tap_text "Add (1)" || tap_text "Add" || true
+      sleep 3
+    fi
     for i in $(seq 1 12); do
       sleep 5; grab_dump
       if grep -q "Post HD" /tmp/dump.xml 2>/dev/null && grep -q "Export" /tmp/dump.xml 2>/dev/null; then break; fi

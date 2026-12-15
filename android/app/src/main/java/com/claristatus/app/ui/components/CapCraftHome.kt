@@ -349,17 +349,26 @@ private fun HomeShell(
  * the chip never squeezes the title/badge at font scale 1.3. */
 @Composable
 private fun HomeHeader(phase: String, onStatusTap: () -> Unit) {
-    val showTagline = LocalDensity.current.fontScale <= 1.15f
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    val fontScale = LocalDensity.current.fontScale
+    val showTagline = fontScale <= 1.15f
+    // At font scale 1.3 the title + chip at full sp widths exceed the
+    // 328dp row (run 49459994554: "ClariStat…" beside the chip), so
+    // cap their effective size near the normal-scale size instead of
+    // ellipsising the brand. Slightly under the normal sizes, since
+    // title + chip exactly fill the row at scale 1.0.
+    val titleSp = if (showTagline) 21f else 20f / fontScale
+    val chipSp = if (showTagline) 13f else 12.5f / fontScale
+    val badgeSp = if (showTagline) 11f else 11f / fontScale
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "ClariStatus", color = Color.White, fontWeight = FontWeight.Bold,
-                fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = titleSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            WhatsAppStatus(phase = phase, onClick = onStatusTap)
+            WhatsAppStatus(phase = phase, labelSp = chipSp, onClick = onStatusTap)
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (showTagline) {
                 Text(
@@ -370,9 +379,11 @@ private fun HomeHeader(phase: String, onStatusTap: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
             }
             Surface(color = Color(0xFF25D366), shape = RoundedCornerShape(10.dp)) {
+                // Near-black on WhatsApp green (86ec912); 8e94c52's
+                // header rewrite accidentally restored white here.
                 Text(
-                    "1080p • Full quality", color = Color.White,
-                    fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    "1080p • Full quality", color = Color(0xFF0B141A),
+                    fontSize = badgeSp.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
@@ -381,7 +392,7 @@ private fun HomeHeader(phase: String, onStatusTap: () -> Unit) {
 }
 
 @Composable
-private fun WhatsAppStatus(phase: String, onClick: () -> Unit) {
+private fun WhatsAppStatus(phase: String, labelSp: Float = 13f, onClick: () -> Unit) {
     val (label, fullLabel, dot) = when (phase) {
         "connected" -> Triple("WhatsApp · Connected", "WhatsApp connected", Color(0xFF25D366))
         "checking" -> Triple("WhatsApp · Checking…", "Checking connection", Color(0xFFFFC107))
@@ -392,7 +403,7 @@ private fun WhatsAppStatus(phase: String, onClick: () -> Unit) {
     Surface(
         color = Color.White.copy(alpha = 0.25f),
         shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.heightIn(min = 48.dp)
+        modifier = Modifier.heightIn(min = 44.dp)
             .semantics(mergeDescendants = true) { contentDescription = fullLabel }
             .clickable(onClickLabel = fullLabel, onClick = onClick)
     ) {
@@ -405,7 +416,7 @@ private fun WhatsAppStatus(phase: String, onClick: () -> Unit) {
                 modifier = Modifier.size(8.dp)) {}
             Text(
                 label, color = Color.White, fontWeight = FontWeight.Bold,
-                fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                fontSize = labelSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -425,11 +436,11 @@ private fun QuickPostButton(
     onClick: () -> Unit
 ) {
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
             .heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
             .background(HeroGradient)
             .clickable(enabled = !isLoadingMetadata, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

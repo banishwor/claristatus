@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -171,6 +172,18 @@ private val Home: HomeColors
 @ReadOnlyComposable
 private fun ink(size: Float, weight: FontWeight = FontWeight.Normal, color: Color = Home.Ink) =
     TextStyle(color = color, fontSize = size.sp, fontWeight = weight)
+
+/**
+ * Home labels capped near their normal-scale effective size at large
+ * font scales: at 1.3 the uncapped tool labels pushed the second
+ * tools row under the pinned Quick Post (run 49459994554), and the
+ * labels must stay on their tiles, tappable, rather than clip.
+ */
+@Composable
+private fun cappedSp(base: Float): Float {
+    val fontScale = LocalDensity.current.fontScale
+    return if (fontScale <= 1.15f) base else base / fontScale
+}
 
 /** A new project's title: the date and a count for the day, as phone editors name new drafts ("1016-02"). */
 private fun newProjectName(existing: List<ProjectSummary>): String {
@@ -579,14 +592,14 @@ private fun EditTab(
                 // Kept tight so the first tools row (icon + label) fits
                 // above the pinned host action at rest on a 640dp-tall
                 // screen; 72dp sliced the labels at the scroll fold.
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     "Edit before you post",
-                    style = ink(21f, FontWeight.Bold, Color.White),
+                    style = ink(cappedSp(20f), FontWeight.Bold, Color.White),
                     modifier = Modifier.padding(horizontal = 16.dp).clickable(onClick = onNewVideo),
                 )
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth().height(78.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CreateCard("New video", Modifier.weight(1.7f), onNewVideo, subtitle = "Advance edit") {
                         Glyph(LucideIcons.Plus, Home.OnInk, size = 18.dp)
                     }
@@ -594,7 +607,7 @@ private fun EditTab(
                         Glyph(LucideIcons.Image, Home.OnInk, size = 16.dp)
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
             }
         }
         if (projects.isNotEmpty() || hasConversions) {
@@ -640,27 +653,27 @@ private fun EditTab(
                     row.forEach { s ->
                         if (s == null) {
                             Column(
-                                Modifier.weight(1f).fillMaxHeight().heightIn(min = 78.dp).clip(RoundedCornerShape(12.dp))
+                                Modifier.weight(1f).fillMaxHeight().heightIn(min = 66.dp).clip(RoundedCornerShape(12.dp))
                                     .background(Home.Tile).clickable { showAllTools = true }
-                                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
-                                Glyph(LucideIcons.Grid3x3, Home.Ink, size = 24.dp)
-                                Spacer(Modifier.height(6.dp))
-                                Text("View all", style = ink(13f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Glyph(LucideIcons.Grid3x3, Home.Ink, size = 22.dp)
+                                Spacer(Modifier.height(4.dp))
+                                Text("View all", style = ink(cappedSp(12.5f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         } else {
                         Column(
-                            Modifier.weight(1f).fillMaxHeight().heightIn(min = 78.dp).clip(RoundedCornerShape(12.dp))
+                            Modifier.weight(1f).fillMaxHeight().heightIn(min = 66.dp).clip(RoundedCornerShape(12.dp))
                                 .background(Home.Tile).clickable { onShortcut(s) }
-                                .padding(horizontal = 4.dp, vertical = 8.dp),
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Glyph(s.icon, Home.Ink, size = 24.dp)
-                            Spacer(Modifier.height(6.dp))
-                            Text(s.label, style = ink(13f).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Glyph(s.icon, Home.Ink, size = 22.dp)
+                            Spacer(Modifier.height(4.dp))
+                            Text(s.label, style = ink(cappedSp(12.5f)).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         }
                     }
@@ -701,15 +714,15 @@ private fun AllToolsSheet(onClose: () -> Unit, onTool: (Shortcut) -> Unit) {
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { s ->
                             Column(
-                                Modifier.weight(1f).fillMaxHeight().heightIn(min = 78.dp).clip(RoundedCornerShape(12.dp))
+                                Modifier.weight(1f).fillMaxHeight().heightIn(min = 66.dp).clip(RoundedCornerShape(12.dp))
                                     .background(Home.Tile).clickable { onTool(s) }
-                                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
-                                Glyph(s.icon, Home.Ink, size = 24.dp)
-                                Spacer(Modifier.height(6.dp))
-                                Text(s.label, style = ink(13f).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Glyph(s.icon, Home.Ink, size = 22.dp)
+                                Spacer(Modifier.height(4.dp))
+                                Text(s.label, style = ink(cappedSp(12.5f)).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -818,11 +831,11 @@ private fun CreateCard(label: String, modifier: Modifier, onClick: () -> Unit, s
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Home.Ink), contentAlignment = Alignment.Center) { glyph() }
-        Spacer(Modifier.height(8.dp))
-        Text(label, style = ink(15f, FontWeight.Medium), maxLines = 1)
+        Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(Home.Ink), contentAlignment = Alignment.Center) { glyph() }
+        Spacer(Modifier.height(5.dp))
+        Text(label, style = ink(cappedSp(15f), FontWeight.Medium), maxLines = 1)
         if (subtitle != null) {
-            Text(subtitle, style = ink(12f, FontWeight.Normal, Home.Muted), maxLines = 1)
+            Text(subtitle, style = ink(cappedSp(12f), FontWeight.Normal, Home.Muted), maxLines = 1)
         }
     }
 }

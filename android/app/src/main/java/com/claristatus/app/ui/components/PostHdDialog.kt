@@ -22,6 +22,7 @@ internal fun PostHdDialog(session: MobileSession, close: () -> Unit) {
     var cancelling by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
+    var retryPart by remember { mutableStateOf<Int?>(null) }
     var result by remember { mutableStateOf<List<PreparedStatus>?>(null) }
     DisposableEffect(Unit) {
         onDispose { result?.forEach { it.file.delete() } }
@@ -34,10 +35,11 @@ internal fun PostHdDialog(session: MobileSession, close: () -> Unit) {
     fun prepare(fhd: Boolean) {
         if (job != null) return
         progress = 0f
+        retryPart = null
         error = null
         job = scope.launch {
             try {
-                result = prepareStatus(context, session, fhd) { progress = it }
+                result = prepareStatus(context, session, fhd, { progress = it }) { retryPart = it }
             } catch (_: TimeoutCancellationException) {
                 error = "Preparation timed out. No video was posted."
             } catch (cancel: CancellationException) {
@@ -63,7 +65,10 @@ internal fun PostHdDialog(session: MobileSession, close: () -> Unit) {
         text = {
             when {
                 cancelling -> Text("Cancelling…")
-                job != null -> Text("Preparing Status · ${(progress * 100).toInt()}%")
+                job != null -> Text(
+                    retryPart?.let { "Retrying part ${it + 1} at a lower bitrate · ${(progress * 100).toInt()}%" }
+                        ?: "Preparing Status · ${(progress * 100).toInt()}%"
+                )
                 error != null -> Text("Could not prepare Status. ${error.orEmpty()} Choose a preset to retry.")
                 else -> Text("Choose a quality. You can review before sending.")
             }

@@ -23,51 +23,74 @@ import java.util.concurrent.TimeUnit
 
 internal data class PreparedStatus(val file: File, val ms: Long, val width: Int, val height: Int)
 
-private class Consumer(val stream: StatusStream) : StatusConsumer {
+private class Consumer(val stream: StatusStream, val skip: PartSkip) : StatusConsumer {
     override fun begin(width: UInt, height: UInt, frames: Long, audio: Boolean) =
         stream.offer(stream.info, TimelineInfo(width.toInt(), height.toInt(), frames, audio))
     override fun picture(index: Long, rgba: ByteArray) =
-        stream.offer(stream.pictures, Picture(index, rgba))
-    override fun samples(pcm: ByteArray) = stream.offer(stream.pcm, pcm)
+        !skip.acceptPicture(index) || stream.offer(stream.pictures, Picture(index, rgba))
+    override fun samples(pcm: ByteArray): Boolean {
+        val trimmed = skip.trimPcm(pcm) ?: return true
+        return stream.offer(stream.pcm, trimmed)
+    }
     override fun abort() { stream.stopped.set(true) }
 }
 
 internal suspend fun prepareStatus(
-    context: Context, session: MobileSession, fhd: Boolean, progress: (Float) -> Unit
+    context: Context, session: MobileSession, fhd: Boolean, progress: (Float) -> Unit,
+    retrying: (Int?) -> Unit = {}
 ): List<PreparedStatus> {
     val splitMs = if (fhd) 30_000L else 60_000L
     val base = TargetConfigResolver.resolvePreset(durationMs = splitMs)
-    var preset = base
+    var ranges: List<StatusRange>? = null
+    var retryPart: Int? = null
     // Raw timeline frames can make VBR overshoot the mean cap even at the
-    // preset target. Re-stream the session at a stepped-down target (dims,
-    // level and cap unchanged) instead of rejecting the post outright.
-    repeat(4) { attempt ->
-        try {
-            return prepareOnce(context, session, splitMs, preset, progress)
-        } catch (over: BitrateCeilingExceeded) {
-            if (attempt == 3) throw over
-            val next = retryTargetBps(
-                preset.targetBitrateBps, over.meanBps, over.capBps, base.targetBitrateBps
-            ) ?: throw over
+    // preset target. Retry only the failed part at a stepped-down target
+    // (dims, level and cap unchanged): passed parts are kept, the session
+    // re-streams with the passed prefix skipped, and progress holds at the
+    // failed part's start instead of resetting to zero.
+    return encodePartsRetryingFailed<PreparedStatus>(
+        baseTargetBps = base.targetBitrateBps,
+        onRetry = { partIndex, attempt, next, over ->
             android.util.Log.i("DirectStatus",
-                "mean=${over.meanBps} cap=${over.capBps} retry ${attempt + 1} target $next")
-            preset = preset.copy(targetBitrateBps = next)
-            progress(0f)
-        }
+                "part $partIndex mean=${over.meanBps} cap=${over.capBps} retry $attempt target $next")
+            retryPart = partIndex
+            retrying(partIndex)
+            ranges?.let { progress(it[partIndex].start.toFloat() / it.last().end) }
+        },
+        discard = { it.file.delete() }
+    ) { fromPart, target ->
+        val known = ranges
+        prepareFrom(
+            context, session, splitMs, base.copy(targetBitrateBps = target),
+            fromPart = fromPart,
+            skipStart = if (fromPart == 0) 0L else known!![fromPart].start,
+            expectedRanges = known,
+            onRanges = { ranges = it },
+            onPartStart = { partIndex ->
+                if (retryPart != null && partIndex > retryPart!!) {
+                    retryPart = null
+                    retrying(null)
+                }
+            },
+            progress = progress
+        )
     }
-    error("unreachable")
 }
 
-private suspend fun prepareOnce(
+/** Stream the session once, encoding parts [fromPart] onward. Parts before
+ * [fromPart] were already passed and are skipped in the producer. */
+private suspend fun prepareFrom(
     context: Context, session: MobileSession, splitMs: Long,
-    preset: CompressionPreset, progress: (Float) -> Unit
+    preset: CompressionPreset, fromPart: Int, skipStart: Long,
+    expectedRanges: List<StatusRange>?, onRanges: (List<StatusRange>) -> Unit,
+    onPartStart: (Int) -> Unit, progress: (Float) -> Unit
 ): List<PreparedStatus> = coroutineScope {
     val (w, h) = TargetConfigResolver.calculateTargetDimensions(0, 0, preset.maxEdge)
     val stream = StatusStream()
     val files = mutableListOf<File>()
     val producer = launch(Dispatchers.IO) {
         try {
-            streamStatus(session, w.toUInt(), Consumer(stream))
+            streamStatus(session, w.toUInt(), Consumer(stream, PartSkip(skipStart)))
         } catch (error: Throwable) {
             stream.failure = error
         } finally {
@@ -88,16 +111,27 @@ private suspend fun prepareOnce(
             }
         }
         val ranges = statusRanges(info.frames, splitMs)
+        check(expectedRanges == null || ranges == expectedRanges) { "Timeline changed between retries" }
+        onRanges(ranges)
         val audio = PcmCursor(stream)
         val results = mutableListOf<PreparedStatus>()
         Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { gl ->
-            for (part in ranges) {
+            for ((offset, part) in ranges.drop(fromPart).withIndex()) {
+                val partIndex = fromPart + offset
+                onPartStart(partIndex)
                 val file = File.createTempFile("post_hd_", ".mp4", context.cacheDir)
                 files.add(file)
-                withContext(gl) {
-                    encodePart(context, stream, info, audio, part, preset, w, h, file, progress)
-                    check(Mp4FastStart.process(file)) { "MP4 finalization failed" }
-                    verifyStatus(file, w, h, preset, part, info.audio)
+                try {
+                    withContext(gl) {
+                        encodePart(context, stream, info, audio, part, preset, w, h, file, progress)
+                        check(Mp4FastStart.process(file)) { "MP4 finalization failed" }
+                        verifyStatus(file, w, h, preset, part, info.audio)
+                    }
+                } catch (over: BitrateCeilingExceeded) {
+                    // Hand the passed parts to the retry loop; only the
+                    // failed part's file is discarded here.
+                    file.delete()
+                    throw PartBitrateFailure(partIndex, results.toList(), over)
                 }
                 results.add(PreparedStatus(file, part.durationUs / 1000L, w, h))
             }
@@ -107,7 +141,7 @@ private suspend fun prepareOnce(
         check(stream.pictures.isEmpty()) { "Unexpected extra frames" }
         results
     } catch (error: Throwable) {
-        files.forEach { it.delete() }
+        if (error !is PartBitrateFailure<*>) files.forEach { it.delete() }
         throw error
     } finally {
         stream.stopped.set(true)

@@ -50,6 +50,86 @@ internal class StatusStream {
     }
 }
 
+/**
+ * Discards the already-passed prefix of a re-streamed timeline so a retry
+ * encodes only the failed part onward. Applied in the producer callback, so
+ * skipped frames/PCM never fill the bounded queues. PCM is 48 kHz stereo
+ * 16-bit: 1600 sample frames (6400 bytes) per timeline frame.
+ */
+internal class PartSkip(private val startFrame: Long) {
+    private var pcmBytesToSkip = startFrame * 1600L * 4L
+
+    fun acceptPicture(index: Long): Boolean = index >= startFrame
+
+    /** Null drops the block entirely; the empty end-of-audio marker passes. */
+    fun trimPcm(block: ByteArray): ByteArray? {
+        if (block.isEmpty() || pcmBytesToSkip == 0L) return block
+        if (block.size <= pcmBytesToSkip) {
+            pcmBytesToSkip -= block.size
+            return null
+        }
+        val trimmed = block.copyOfRange(pcmBytesToSkip.toInt(), block.size)
+        pcmBytesToSkip = 0L
+        return trimmed
+    }
+}
+
+/** One streamed pass passed [passed] parts, then part [partIndex] overshot
+ * the mean bitrate cap. Ownership of [passed] moves to the retry loop. */
+internal class PartBitrateFailure<T>(
+    val partIndex: Int, val passed: List<T>, val over: BitrateCeilingExceeded
+) : Exception(over.message, over)
+
+/**
+ * Encode parts in order, retrying only the part that overshoots the mean
+ * cap, at a stepped-down target (at most three retries per part). Passed
+ * parts are kept and never re-encoded. [encodeFrom] streams once, encoding
+ * every part from the given index onward at the given target, returning
+ * them all or throwing [PartBitrateFailure] with the parts passed in that
+ * pass. On final failure [discard] releases every passed part.
+ */
+internal suspend fun <T> encodePartsRetryingFailed(
+    baseTargetBps: Int,
+    onRetry: (partIndex: Int, attempt: Int, nextTargetBps: Int, over: BitrateCeilingExceeded) -> Unit =
+        { _, _, _, _ -> },
+    discard: (T) -> Unit = {},
+    encodeFrom: suspend (fromIndex: Int, targetBps: Int) -> List<T>
+): List<T> {
+    val passed = mutableListOf<T>()
+    var target = baseTargetBps
+    var failedPart = -1
+    var retriesForPart = 0
+    try {
+        while (true) {
+            try {
+                val rest = encodeFrom(passed.size, target)
+                check(rest.isNotEmpty()) { "No Status parts encoded" }
+                passed += rest
+                return passed
+            } catch (failure: PartBitrateFailure<*>) {
+                @Suppress("UNCHECKED_CAST")
+                passed += failure.passed as List<T>
+                check(failure.partIndex == passed.size) {
+                    "Failed part ${failure.partIndex}, expected ${passed.size}"
+                }
+                if (failure.partIndex != failedPart) {
+                    failedPart = failure.partIndex
+                    retriesForPart = 0
+                }
+                if (retriesForPart >= 3) throw failure.over
+                val next = retryTargetBps(target, failure.over.meanBps, failure.over.capBps, baseTargetBps)
+                    ?: throw failure.over
+                retriesForPart++
+                target = next
+                onRetry(failure.partIndex, retriesForPart, next, failure.over)
+            }
+        }
+    } catch (error: Throwable) {
+        passed.forEach(discard)
+        throw error
+    }
+}
+
 /** Maximum compressed video bits in a rolling second, independent of MP4 overhead. */
 internal fun peakBitsPerSecond(samples: List<Pair<Long, Long>>): Long {
     var left = 0

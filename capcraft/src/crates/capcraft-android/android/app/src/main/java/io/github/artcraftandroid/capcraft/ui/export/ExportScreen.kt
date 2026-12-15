@@ -83,7 +83,9 @@ import kotlinx.coroutines.withContext
 private sealed interface Stage {
     data class Running(val fraction: Float) : Stage
     data class Done(val uri: Uri?) : Stage
-    data class Failed(val message: String) : Stage
+    // unsavedPath set = render succeeded but the MediaStore save failed;
+    // the rendered file is kept so Try again re-saves without re-exporting
+    data class Failed(val message: String, val unsavedPath: String? = null, val unsavedGif: Boolean = false) : Stage
 }
 
 /**
@@ -171,8 +173,19 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
                 }
                 scope.launch {
                     val uri = withContext(Dispatchers.IO) { if (gif) publishGif(appContext, File(path)) else publish(appContext, File(path)) }
-                    ExportService.finish(appContext, if (gif) "Saved to Pictures" else "Saved to your device")
-                    stage = Stage.Done(uri)
+                    if (uri != null) {
+                        ExportService.finish(appContext, if (gif) "Saved to Pictures" else "Saved to your device")
+                        stage = Stage.Done(uri)
+                    } else {
+                        // never claim Saved without a playable file; publish()
+                        // kept the rendered copy, so retry is save-only
+                        ExportService.finish(appContext, "Save failed")
+                        stage = Stage.Failed(
+                            "The exported file could not be saved to your device. It is kept, so you can try saving again without re-exporting.",
+                            unsavedPath = path,
+                            unsavedGif = gif,
+                        )
+                    }
                 }
             }
 
@@ -342,16 +355,28 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
                     }
                 }
                 is Stage.Failed -> {
-                    Text("Export failed", style = Type.Title)
+                    Text(if (st.unsavedPath != null) "Save failed" else "Export failed", style = Type.Title)
                     Spacer(Modifier.height(8.dp))
                     Text(st.message, style = Type.Small.copy(textAlign = TextAlign.Center), modifier = Modifier.padding(horizontal = 32.dp))
                     Spacer(Modifier.height(20.dp))
                     Box(
                         Modifier.clip(RoundedCornerShape(8.dp)).background(Palette.Accent).clickable {
-                            autoRetried = false
-                            progress = 0f
-                            stage = Stage.Running(0f)
-                            attempt++
+                            val unsaved = st.unsavedPath
+                            if (unsaved != null) {
+                                // save-only retry from the kept rendered file
+                                scope.launch {
+                                    val uri = withContext(Dispatchers.IO) {
+                                        if (st.unsavedGif) publishGif(context.applicationContext, File(unsaved))
+                                        else publish(context.applicationContext, File(unsaved))
+                                    }
+                                    stage = if (uri != null) Stage.Done(uri) else st
+                                }
+                            } else {
+                                autoRetried = false
+                                progress = 0f
+                                stage = Stage.Running(0f)
+                                attempt++
+                            }
                         }.padding(horizontal = 24.dp, vertical = 10.dp),
                     ) { Text("Try again", style = Type.BodyStrong.copy(color = Color.White)) }
                 }
@@ -400,10 +425,18 @@ private fun publishPhoto(context: Context, picture: Bitmap): Uri? = runCatching 
     val resolver = context.contentResolver
     val uri = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
         ?: return@runCatching null
-    resolver.openOutputStream(uri)?.use { out -> picture.compress(Bitmap.CompressFormat.JPEG, 95, out) }
+    // a null stream or failed compress must not publish an empty entry
+    val written = resolver.openOutputStream(uri)?.use { out -> picture.compress(Bitmap.CompressFormat.JPEG, 95, out) } == true
+    if (!written) {
+        runCatching { resolver.delete(uri, null, null) }
+        return@runCatching null
+    }
     values.clear()
     values.put(MediaStore.Images.Media.IS_PENDING, 0)
-    resolver.update(uri, values, null, null)
+    if (resolver.update(uri, values, null, null) == 0) {
+        runCatching { resolver.delete(uri, null, null) }
+        return@runCatching null
+    }
     uri
 }.getOrNull()
 
@@ -418,10 +451,21 @@ private fun publishGif(context: Context, file: File): Uri? = runCatching {
     val resolver = context.contentResolver
     val uri = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
         ?: return@runCatching null
-    resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out, 1 shl 16) } }
+    // null stream / short copy: drop the incomplete entry, keep the rendered
+    // file so the caller can retry the save without re-exporting
+    val copied = runCatching {
+        resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out, 1 shl 16) } }
+    }.getOrNull()
+    if (copied == null || copied != file.length()) {
+        runCatching { resolver.delete(uri, null, null) }
+        return@runCatching null
+    }
     values.clear()
     values.put(MediaStore.Images.Media.IS_PENDING, 0)
-    resolver.update(uri, values, null, null)
+    if (resolver.update(uri, values, null, null) == 0) {
+        runCatching { resolver.delete(uri, null, null) }
+        return@runCatching null
+    }
     file.delete()
     uri
 }.getOrNull()
@@ -437,10 +481,21 @@ private fun publish(context: Context, file: File): Uri? = runCatching {
     val resolver = context.contentResolver
     val uri = resolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
         ?: return@runCatching null
-    resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out, 1 shl 16) } }
+    // null stream / short copy: drop the incomplete entry, keep the rendered
+    // file so the caller can retry the save without re-exporting
+    val copied = runCatching {
+        resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out, 1 shl 16) } }
+    }.getOrNull()
+    if (copied == null || copied != file.length()) {
+        runCatching { resolver.delete(uri, null, null) }
+        return@runCatching null
+    }
     values.clear()
     values.put(MediaStore.Video.Media.IS_PENDING, 0)
-    resolver.update(uri, values, null, null)
+    if (resolver.update(uri, values, null, null) == 0) {
+        runCatching { resolver.delete(uri, null, null) }
+        return@runCatching null
+    }
     file.delete()
     uri
 }.getOrNull()

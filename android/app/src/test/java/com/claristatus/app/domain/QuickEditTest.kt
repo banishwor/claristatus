@@ -47,6 +47,10 @@ class QuickEditTest {
         assertEquals(.42f, moved.x, .0001f)
         assertEquals(-.22f, moved.y, .0001f)
         assertTrue(moved.changed)
+        val title = safeTitle(moved, 1.88, .20, .51, .52)
+        assertEquals(.5, title.scale, .0001)
+        assertEquals(-.005, title.x, .0001)
+        assertEquals(-.23, title.y, .0001)
     }
 
     @Test fun latePickAndResetRejectOldResults() {

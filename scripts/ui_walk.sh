@@ -369,15 +369,16 @@ back
 sleep 2
 shot 03_picker_after_back
 
-# ---- Bonus: try to actually pick the generated clip ----
-EDITOR_REACHED=0
-if [ "$VIDEO_PUSHED" = "1" ]; then
+# A generated video is the only fixture. Never touch Post HD or a recipient.
+walk_quick_edit() {
+  local prefix="$1" coords tool
+  [ "$VIDEO_PUSHED" = "1" ] || { log "QUICK_EDIT_$prefix=0 no fixture"; return; }
   tap_quick_post
   sleep 3
   # First Recent thumbnail centre (below picker header; ~180,730 on
   # the 720x1280 walk frame). Wait for grid to render first.
   sleep 3
-  shot 03b_picker_grid; dumpwin 03b_picker_grid
+  shot ${prefix}_picker_grid; dumpwin ${prefix}_picker_grid
   # Tap centre of first clickable video thumbnail from dump bounds
   # (screen size reporting is unreliable on this emulator profile).
   grab_dump
@@ -398,49 +399,42 @@ PYEOF
   if [ -n "$coords" ]; then adb shell input tap $coords; log "TAP thumbnail bounds centre -> $coords"; sleep 2; else log "MISS thumbnail node"; tap_frac 164 760; fi
   sleep 4
   grab_dump
-  if grep -q "Trim Video" /tmp/dump.xml 2>/dev/null || grep -q "Split Time" /tmp/dump.xml 2>/dev/null; then
-    EDITOR_REACHED=1
-    log "BONUS: editor card reached with generated clip"
-    shot 04_editor_card
-    dumpwin 04_editor_card
-    if tap_text "Trim Video"; then
-      sleep 3
-      shot 05_trim_dialog
-      dumpwin 05_trim_dialog
-      tap_text "Done" || back
-      sleep 2
-    else
-      log "BONUS: Trim Video control not tappable from editor"
-    fi
-    # Edit step: filter + speed + text, then Apply (runtime proof).
-    EDIT_APPLIED=0
-    if tap_text "Edit"; then
-      sleep 3; shot 06a_edit_dialog; dumpwin 06a_edit_dialog
-      adb shell input swipe 360 900 360 400 300; sleep 2
-      tap_text "Vivid" || true
-      tap_text "1.5x" || true
-      if tap_text "Type a caption"; then adb shell input text "WalkTest"; sleep 1; adb shell input keyevent 4; sleep 1; fi
-      shot 06b_edit_selected; dumpwin 06b_edit_selected
-      adb shell input swipe 360 900 360 400 300; sleep 2
-      if tap_text "Apply edit"; then
-        for i in $(seq 1 18); do sleep 5; grab_dump; grep -q "Edited:" /tmp/dump.xml && { EDIT_APPLIED=1; break; }; done
-      fi
-      shot 06c_edit_applied; dumpwin 06c_edit_applied
-    fi
-    log "EDIT_APPLIED=$EDIT_APPLIED"
-    # Trim after edit (order proof): trim dialog still opens.
-    if tap_text "Trim Video"; then sleep 3; shot 06d_trim_after_edit; dumpwin 06d_trim_after_edit; tap_text "Done" || back; sleep 2; log "TRIM_AFTER_EDIT=1"; else log "TRIM_AFTER_EDIT=0"; fi
-    tap_text "720p" || true
-    sleep 2
-    shot 06_editor_after_quality_tap
-    back   # BackHandler with a video selected resets to home
-    sleep 2
-  else
-    log "BONUS: editor NOT reached — generated clip not pickable in the photo picker (likely media scan); editor/trim/companion screens remain unwalked"
-    back || true
-    sleep 1
+  if ! grep -q "Basic edit" /tmp/dump.xml; then
+    log "QUICK_EDIT_$prefix=0 no preview"
+    back
+    return
   fi
-fi
+  EDITOR_REACHED=1
+  shot "${prefix}_entry"; dumpwin "${prefix}_entry"
+  if tap_text "Classic"; then
+    shot "${prefix}_quality"; dumpwin "${prefix}_quality"
+    back
+  fi
+  tap_text "Basic edit" || { log "QUICK_EDIT_$prefix=0 entry"; back; return; }
+  for tool in Trim Text Filter Speed Music; do
+    tap_text "$tool" || { log "QUICK_EDIT_$prefix=0 missing $tool"; back; back; return; }
+    if [ "$tool" = "Filter" ]; then tap_text "Warm" || log "MISS Warm"; fi
+    sleep 2
+    shot "${prefix}_$tool"; dumpwin "${prefix}_$tool"
+  done
+  back
+  shot "${prefix}_back"; dumpwin "${prefix}_back"
+  if grep -q "Edit again" "emulator_dumps/${prefix}_back.xml" && tap_text "Discard edits"; then
+    shot "${prefix}_discard"; dumpwin "${prefix}_discard"
+    if grep -q "Discard all edits" "emulator_dumps/${prefix}_discard.xml" && tap_text "Discard edits"; then
+      grab_dump
+      if grep -q "Basic edit" /tmp/dump.xml; then
+        log "QUICK_EDIT_${prefix}=1 navigation only, inspect frames"
+        back
+        return
+      fi
+    fi
+  fi
+  log "QUICK_EDIT_$prefix=0 return or discard"
+  back
+}
+EDITOR_REACHED=0
+walk_quick_edit 04_quick
 log "EDITOR_REACHED=$EDITOR_REACHED"
 
 # ---- Editor Post HD/Export bar (New video -> pick clip -> editor) ----
@@ -625,6 +619,7 @@ else
   log "ALL_TOOLS_FONT130=0 (View all not tappable at font130)"
 fi
 capture_settings 08b_settings_font130
+walk_quick_edit 08d_quick_font130
 adb shell settings put system font_scale 1.0
 
 log "WALK DONE"

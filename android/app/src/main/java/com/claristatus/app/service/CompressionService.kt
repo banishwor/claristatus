@@ -22,6 +22,8 @@ import com.claristatus.app.data.model.SplitSegment
 import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.domain.Media3VideoTranscoder
 import kotlinx.coroutines.CancellationException
+import com.claristatus.app.domain.checkQuickMean
+import com.claristatus.app.domain.QuickQuality
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -318,7 +320,7 @@ class CompressionService : Service() {
                         )
                     )
 
-                    val result = transcoder.transcodeSegment(
+                    val encoded = transcoder.transcodeSegment(
                         sourceUri = sourceUri,
                         outputFile = job.outputFile,
                         trimRange = job.segment.trimRange,
@@ -339,6 +341,22 @@ class CompressionService : Service() {
                         }
                     )
 
+                    val result = if (QuickQuality.entries.any {
+                            it.mbps != 0 && it.mbps * 1_000_000 == preset.targetBitrateBps &&
+                                it.mbps * 1_100_000 == preset.maxBitrateBps
+                        }) {
+                        encoded.mapCatching { output ->
+                            try {
+                                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                                    checkQuickMean(output.outputFile, preset.maxBitrateBps)
+                                }
+                                output
+                            } catch (failure: Exception) {
+                                output.outputFile.delete()
+                                throw failure
+                            }
+                        }
+                    } else encoded
                     val outcome = result.getOrNull()
                     if (outcome != null) {
                         completed.add(

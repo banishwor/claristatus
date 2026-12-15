@@ -107,3 +107,26 @@ internal fun verifyStatus(file: File, w: Int, h: Int, preset: CompressionPreset,
         reader.release()
     }
 }
+
+/** The unedited path still uses the foreground converter. Gate only the
+ * newly offered rates, using the same mean video ceiling as Route B. */
+internal fun checkQuickMean(file: File, cap: Int) {
+    val extractor = MediaExtractor()
+    try {
+        extractor.setDataSource(file.path)
+        val video = (0 until extractor.trackCount).first {
+            extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME) == "video/avc"
+        }
+        val durationUs = extractor.getTrackFormat(video).getLong(MediaFormat.KEY_DURATION)
+        check(durationUs > 0L) { "Missing video duration" }
+        extractor.selectTrack(video)
+        var bytes = 0L
+        while (extractor.sampleTrackIndex == video) {
+            bytes += extractor.sampleSize
+            if (!extractor.advance()) break
+        }
+        check(bytes > 0L) { "Empty video" }
+        val mean = bytes * 8_000_000L / durationUs
+        if (mean > cap) throw BitrateCeilingExceeded(mean, cap)
+    } finally { extractor.release() }
+}

@@ -59,7 +59,7 @@ import kotlinx.coroutines.withContext
 fun CapCraftHome(
     isLoadingMetadata: Boolean,
     onQuickConvert: () -> Unit,
-    onEditorExported: (String) -> Unit,
+    onEditorExported: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -79,9 +79,9 @@ fun CapCraftHome(
         ClariStatusHandoff.update(
             android.content.Intent().putExtra(ClariStatusHandoff.EXTRA_HANDOFF, true)
         )
-        ClariStatusHandoff.onExported = { path ->
+        ClariStatusHandoff.onExported = { path, autoConvert ->
             editor = null
-            onEditorExported(path)
+            onEditorExported(path, autoConvert)
         }
         onDispose {
             ClariStatusHandoff.onExported = null

@@ -62,6 +62,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
          */
         const val EXTRA_CAPCRAFT_HANDOFF = "claristatus_handoff"
         const val EXTRA_CAPCRAFT_EXPORT_PATH = "claristatus_export_path"
+        const val EXTRA_CAPCRAFT_AUTO_CONVERT = "claristatus_auto_convert"
     }
 
     private val metadataExtractor = VideoMetadataExtractor(application)
@@ -160,6 +161,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _transcodeState = MutableStateFlow<TranscodeState>(TranscodeState.Idle)
     val transcodeState: StateFlow<TranscodeState> = _transcodeState.asStateFlow()
+
+    // True when the current selection arrived from the editor Saved page
+    // "Post to WhatsApp": already edited, so conversion auto-starts and
+    // the basic-edit card stays hidden while it runs / on success.
+    // Cancel/error clear it (via Idle) so manual Compress is reachable.
+    private val _autoConvertFromSaved = MutableStateFlow(false)
+    val autoConvertFromSaved: StateFlow<Boolean> = _autoConvertFromSaved.asStateFlow()
 
     private val _isLoadingMetadata = MutableStateFlow(false)
     val isLoadingMetadata: StateFlow<Boolean> = _isLoadingMetadata.asStateFlow()
@@ -512,7 +520,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * best quality the handoff presets CapCraft export to 1440 short
      * side / 50 Mbps; the final exact-spec encode happens here.
      */
-    fun onCapCraftExported(exportedPath: String) {
+    fun onCapCraftExported(exportedPath: String, autoConvert: Boolean = false) {
         if (batchActive) {
             _editError.value = "Conversion is in progress. Wait for it to finish before editing."
             return
@@ -571,11 +579,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _editSettings.value = EditSettings()
                 _showEditStep.value = false
                 _editError.value = null
+                _autoConvertFromSaved.value = autoConvert
                 recalculateSplits(
                     Uri.fromFile(outputFile),
                     _overallTrimRange.value,
                     _splitDurationMs.value
                 )
+                if (autoConvert) {
+                    // Saved -> Post: reuse the saved file, convert now,
+                    // no basic-edit landing. Same preset/encode as the
+                    // manual Compress tap; failure leaves the card
+                    // reachable for retry (flag cleared on Idle below).
+                    if (!startBatchCompression(app)) {
+                        _autoConvertFromSaved.value = false
+                        _editError.value =
+                            "Couldn't start conversion. Tap Compress to convert as usual."
+                    }
+                }
                 launch {
                     _bgFrameBitmap.value = ThumbnailExtractor.extractFrame(
                         context = getApplication(),
@@ -693,6 +713,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun cancelCompression() {
+        _autoConvertFromSaved.value = false
         if (batchActive) {
             batchActive = false
             val app = getApplication<Application>()
@@ -1487,6 +1508,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _splitSegments.value = emptyList()
         _selectedPartIndex.value = 1
         _transcodeState.value = TranscodeState.Idle
+        _autoConvertFromSaved.value = false
         _durationError.value = null
         _metadataError.value = null
         _showTrimEditor.value = false

@@ -13,6 +13,7 @@ import android.content.Intent
 object ClariStatusHandoff {
     const val EXTRA_HANDOFF = "claristatus_handoff"
     const val EXTRA_EXPORT_PATH = "claristatus_export_path"
+    const val EXTRA_AUTO_CONVERT = "claristatus_auto_convert"
 
     /** Whether the current editor launch asked for the handoff. */
     @Volatile
@@ -28,20 +29,26 @@ object ClariStatusHandoff {
     @Volatile
     var postHd: Boolean = false
 
-    /** Set by [MainActivity]; invoked once with the exported file's path. */
+    /**
+     * Set by [MainActivity]; invoked once with the exported file's path
+     * and whether ClariStatus should auto-start conversion on receipt
+     * (Saved page "Post to WhatsApp": already edited, so no basic-edit
+     * landing). Post HD passes false for now; its landing is unchanged
+     * until the direct-encoder route is decided.
+     */
     @Volatile
-    var onExported: ((String) -> Unit)? = null
+    var onExported: ((String, Boolean) -> Unit)? = null
 
     fun update(intent: Intent?) {
         enabled = intent?.getBooleanExtra(EXTRA_HANDOFF, false) ?: false
     }
 
     /** Hands [path] to the caller and clears the handoff, so it fires at most once. */
-    fun deliver(path: String) {
+    fun deliver(path: String, autoConvert: Boolean = false) {
         val callback = onExported
         onExported = null
         enabled = false
         postHd = false
-        callback?.invoke(path)
+        callback?.invoke(path, autoConvert)
     }
 }

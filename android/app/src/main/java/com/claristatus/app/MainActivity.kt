@@ -144,6 +144,8 @@ class MainActivity : ComponentActivity() {
                 val isEdited by viewModel.isEdited.collectAsState()
                 val editExportProgress by viewModel.editExportProgress.collectAsState()
                 val editError by viewModel.editError.collectAsState()
+                val homeError by viewModel.homeError.collectAsState()
+                val homeErrorRetryable by viewModel.homeErrorRetryable.collectAsState()
                 val editSourceUri by viewModel.editSourceUri.collectAsState()
                 val editSourceTrimRange by viewModel.editSourceTrimRange.collectAsState()
                 val isCompanionSendInFlight by viewModel.isCompanionSendInFlight.collectAsState()
@@ -626,6 +628,29 @@ class MainActivity : ComponentActivity() {
                                 onRemoveEdit = { viewModel.removeEdit() },
                                 onCancelExport = { viewModel.cancelEditExport() },
                                 onDismiss = { viewModel.toggleEditStep(false) }
+                            )
+                        }
+
+                        // Saved -> Post / Post HD preparation errors:
+                        // visible on Home (no edit dialog is open in
+                        // that flow), retry reuses the saved file.
+                        if (homeError != null && !showEditStep) {
+                            AlertDialog(
+                                onDismissRequest = { viewModel.dismissHomeError() },
+                                title = { Text("Couldn't prepare video") },
+                                text = { Text(homeError!!) },
+                                confirmButton = {
+                                    if (homeErrorRetryable) {
+                                        TextButton(onClick = { viewModel.retryCapCraftExport() }) {
+                                            Text("Retry")
+                                        }
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { viewModel.dismissHomeError() }) {
+                                        Text("Dismiss")
+                                    }
+                                }
                             )
                         }
 

@@ -206,6 +206,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _editError = MutableStateFlow<String?>(null)
     val editError: StateFlow<String?> = _editError.asStateFlow()
 
+    // Preparation failures from the CapCraft handoff (Saved -> Post /
+    // Post HD) happen with no edit dialog open, so they surface on Home
+    // instead of only setting editError (Lucy PR #80 silent failure).
+    private val _homeError = MutableStateFlow<String?>(null)
+    val homeError: StateFlow<String?> = _homeError.asStateFlow()
+    private val _homeErrorRetryable = MutableStateFlow(false)
+    val homeErrorRetryable: StateFlow<Boolean> = _homeErrorRetryable.asStateFlow()
+    private var lastCapCraftExport: Pair<String, Boolean>? = null
+
+    private fun showHomeError(message: String, retryable: Boolean) {
+        _editError.value = message
+        _homeError.value = message
+        _homeErrorRetryable.value = retryable
+    }
+
+    fun dismissHomeError() { _homeError.value = null }
+
+    /** Re-runs preparation from the same saved/exported file. */
+    fun retryCapCraftExport() {
+        val (path, autoConvert) = lastCapCraftExport ?: run { dismissHomeError(); return }
+        _homeError.value = null
+        onCapCraftExported(path, autoConvert)
+    }
+
     // What the edit dialog previews: the original, even after an edit
     // has been applied, because a re-edit starts from the original.
     private val _editSourceUri = MutableStateFlow<Uri?>(null)
@@ -521,8 +545,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * side / 50 Mbps; the final exact-spec encode happens here.
      */
     fun onCapCraftExported(exportedPath: String, autoConvert: Boolean = false) {
+        lastCapCraftExport = exportedPath to autoConvert
         if (batchActive) {
-            _editError.value = "Conversion is in progress. Wait for it to finish before editing."
+            showHomeError("Conversion is in progress. Wait for it to finish, then tap Retry.", retryable = true)
             return
         }
         // No selection is the home-editor case (approved UI spec):
@@ -554,15 +579,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (copied.isFailure) {
                 outputFile.delete()
-                _editError.value =
-                    "The edited video couldn't be read back. Your original video is unchanged — you can convert it as usual."
+                showHomeError(
+                    "The saved video couldn't be read. Your saved file is unchanged — tap Retry to try again.",
+                    retryable = true
+                )
                 return@launch
             }
             metadataExtractor.extract(Uri.fromFile(outputFile)).onSuccess { meta ->
                 if (!VideoSplitter.isDurationSupported(meta.durationMs)) {
                     outputFile.delete()
-                    _editError.value =
-                        "The edited video is longer than 4 minutes and is not supported for Status. Your original video is unchanged."
+                    showHomeError(
+                        "This video is longer than 4 minutes and is not supported for Status. Your saved file is unchanged — trim it in the editor, then post.",
+                        retryable = false
+                    )
                     return@onSuccess
                 }
                 if (preEditUri == null) {
@@ -579,6 +608,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _editSettings.value = EditSettings()
                 _showEditStep.value = false
                 _editError.value = null
+                _homeError.value = null
                 _autoConvertFromSaved.value = autoConvert
                 recalculateSplits(
                     Uri.fromFile(outputFile),
@@ -592,8 +622,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // reachable for retry (flag cleared on Idle below).
                     if (!startBatchCompression(app)) {
                         _autoConvertFromSaved.value = false
-                        _editError.value =
-                            "Couldn't start conversion. Tap Compress to convert as usual."
+                        showHomeError(
+                            "Couldn't start conversion. Tap Compress to convert as usual.",
+                            retryable = false
+                        )
                     }
                 }
                 launch {
@@ -615,8 +647,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.onFailure { error ->
                 android.util.Log.w("ClariStatus", "CapCraft intermediate unreadable", error)
                 outputFile.delete()
-                _editError.value =
-                    "The edited video couldn't be read back. Your original video is unchanged — you can convert it as usual."
+                showHomeError(
+                    "The saved video couldn't be read. Your saved file is unchanged — tap Retry to try again.",
+                    retryable = true
+                )
             }
         }
     }

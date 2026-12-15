@@ -433,6 +433,52 @@ PYEOF
 fi
 log "EDITOR_REACHED=$EDITOR_REACHED"
 
+# ---- Editor Post HD/Export bar (New video -> pick clip -> editor) ----
+# The bonus above reaches the Quick Post trim card, not the CapCraft
+# editor, so its Post HD/Export bar was uncaptured (Jarvis hold item).
+# Best-effort like the bonus: grant media read, open New video, tap the
+# first picker tile into preview, Add, then wait for both bar labels.
+# EDITOR_BAR_CAPTURED=0 is logged plainly if any step misses; the
+# screenshot is taken either way so the miss itself is visible.
+EDITOR_BAR_CAPTURED=0
+if [ "$VIDEO_PUSHED" = "1" ]; then
+  adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO >/dev/null 2>&1 || true
+  adb shell pm grant "$PKG" android.permission.READ_MEDIA_IMAGES >/dev/null 2>&1 || true
+  if tap_text "New video"; then
+    sleep 4
+    shot 06e_editor_picker; dumpwin 06e_editor_picker
+    # First grid tile centre (360dp-wide frame, ~118dp tiles below the
+    # picker header); tap opens preview, whose Add starts the project.
+    tap_frac 164 300
+    sleep 3
+    shot 06e2_editor_preview; dumpwin 06e2_editor_preview
+    tap_text "Add" || tap_text "Add (1)" || true
+    for i in $(seq 1 12); do
+      sleep 5; grab_dump
+      if grep -q "Post HD" /tmp/dump.xml 2>/dev/null && grep -q "Export" /tmp/dump.xml 2>/dev/null; then break; fi
+    done
+    shot 06f_editor_post_hd_bar; dumpwin 06f_editor_post_hd_bar
+    if grep -q "Post HD" emulator_dumps/06f_editor_post_hd_bar.xml && grep -q "Export" emulator_dumps/06f_editor_post_hd_bar.xml; then
+      EDITOR_BAR_CAPTURED=1
+    fi
+    back; sleep 2
+    tap_text "Discard" || true
+    sleep 2
+  else
+    log "EDITOR_BAR: New video not tappable from home"
+  fi
+fi
+log "EDITOR_BAR_CAPTURED=$EDITOR_BAR_CAPTURED"
+# Return to home for the landscape/settings legs whatever happened.
+grab_dump
+if ! grep -q "Quick Post" /tmp/dump.xml 2>/dev/null; then
+  back; sleep 2; grab_dump
+fi
+if ! grep -q "Quick Post" /tmp/dump.xml 2>/dev/null; then
+  launch_app || log "EDITOR_BAR: relaunch after editor attempt failed"
+  wait_for_app || log "EDITOR_BAR: home not re-reached after editor attempt"
+fi
+
 # ---- Home in landscape (overflow check) ----
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
@@ -516,6 +562,14 @@ if grep -q "Quick Post" emulator_dumps/08_picker_font130.xml; then
   log "QUICK_POST_FONT130=1"
 else
   log "QUICK_POST_FONT130=0"
+fi
+# All tools at font130: tool labels must wrap, not truncate.
+if tap_text "View all"; then
+  sleep 2; shot 08c_all_tools_font130; dumpwin 08c_all_tools_font130
+  grep -q "Remove background" emulator_dumps/08c_all_tools_font130.xml && log "ALL_TOOLS_FONT130=1" || log "ALL_TOOLS_FONT130=0"
+  back; sleep 2
+else
+  log "ALL_TOOLS_FONT130=0 (View all not tappable at font130)"
 fi
 capture_settings 08b_settings_font130
 adb shell settings put system font_scale 1.0

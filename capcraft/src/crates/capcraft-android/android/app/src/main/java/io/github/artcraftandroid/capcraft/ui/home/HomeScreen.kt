@@ -20,9 +20,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -633,11 +636,11 @@ private fun EditTab(
             // scroll needed for tools; full grid opens as a sheet.
             val homeTools: List<Shortcut?> = SHORTCUTS.take(5) + listOf(null)
             homeTools.chunked(3).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { s ->
                         if (s == null) {
                             Column(
-                                Modifier.weight(1f).height(78.dp).clip(RoundedCornerShape(12.dp))
+                                Modifier.weight(1f).fillMaxHeight().heightIn(min = 78.dp).clip(RoundedCornerShape(12.dp))
                                     .background(Home.Tile).clickable { showAllTools = true }
                                     .padding(horizontal = 4.dp, vertical = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -649,7 +652,7 @@ private fun EditTab(
                             }
                         } else {
                         Column(
-                            Modifier.weight(1f).height(78.dp).clip(RoundedCornerShape(12.dp))
+                            Modifier.weight(1f).fillMaxHeight().heightIn(min = 78.dp).clip(RoundedCornerShape(12.dp))
                                 .background(Home.Tile).clickable { onShortcut(s) }
                                 .padding(horizontal = 4.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -657,7 +660,7 @@ private fun EditTab(
                         ) {
                             Glyph(s.icon, Home.Ink, size = 24.dp)
                             Spacer(Modifier.height(6.dp))
-                            Text(s.label, style = ink(13f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(s.label, style = ink(13f).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         }
                     }
@@ -695,10 +698,10 @@ private fun AllToolsSheet(onClose: () -> Unit, onTool: (Shortcut) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 SHORTCUTS.chunked(3).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { s ->
                             Column(
-                                Modifier.weight(1f).height(78.dp).clip(RoundedCornerShape(12.dp))
+                                Modifier.weight(1f).fillMaxHeight().heightIn(min = 78.dp).clip(RoundedCornerShape(12.dp))
                                     .background(Home.Tile).clickable { onTool(s) }
                                     .padding(horizontal = 4.dp, vertical = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -706,7 +709,7 @@ private fun AllToolsSheet(onClose: () -> Unit, onTool: (Shortcut) -> Unit) {
                             ) {
                                 Glyph(s.icon, Home.Ink, size = 24.dp)
                                 Spacer(Modifier.height(6.dp))
-                                Text(s.label, style = ink(13f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(s.label, style = ink(13f).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }

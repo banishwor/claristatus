@@ -47,9 +47,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         shared.value = sharedUris(intent)
         ClariStatusHandoff.update(intent)
-        ClariStatusHandoff.onExported = { path ->
+        ClariStatusHandoff.onExported = { path, autoConvert ->
             runOnUiThread {
-                setResult(RESULT_OK, Intent().putExtra(ClariStatusHandoff.EXTRA_EXPORT_PATH, path))
+                setResult(
+                    RESULT_OK,
+                    Intent()
+                        .putExtra(ClariStatusHandoff.EXTRA_EXPORT_PATH, path)
+                        .putExtra(ClariStatusHandoff.EXTRA_AUTO_CONVERT, autoConvert),
+                )
                 finish()
             }
         }

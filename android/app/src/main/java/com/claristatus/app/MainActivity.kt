@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
                 val rotationAngle by viewModel.rotationAngle.collectAsState()
                 val addRotationIntro by viewModel.addRotationIntro.collectAsState()
                 val transcodeState by viewModel.transcodeState.collectAsState()
+                val autoConvertFromSaved by viewModel.autoConvertFromSaved.collectAsState()
                 val isLoadingMetadata by viewModel.isLoadingMetadata.collectAsState()
                 val durationError by viewModel.durationError.collectAsState()
                 val metadataError by viewModel.metadataError.collectAsState()
@@ -143,6 +144,8 @@ class MainActivity : ComponentActivity() {
                 val isEdited by viewModel.isEdited.collectAsState()
                 val editExportProgress by viewModel.editExportProgress.collectAsState()
                 val editError by viewModel.editError.collectAsState()
+                val homeError by viewModel.homeError.collectAsState()
+                val homeErrorRetryable by viewModel.homeErrorRetryable.collectAsState()
                 val editSourceUri by viewModel.editSourceUri.collectAsState()
                 val editSourceTrimRange by viewModel.editSourceTrimRange.collectAsState()
                 val isCompanionSendInFlight by viewModel.isCompanionSendInFlight.collectAsState()
@@ -176,7 +179,13 @@ class MainActivity : ComponentActivity() {
                         com.claristatus.app.ui.MainViewModel.EXTRA_CAPCRAFT_EXPORT_PATH
                     )
                     if (result.resultCode == Activity.RESULT_OK && !exportedPath.isNullOrBlank()) {
-                        viewModel.onCapCraftExported(exportedPath)
+                        viewModel.onCapCraftExported(
+                            exportedPath,
+                            result.data?.getBooleanExtra(
+                                com.claristatus.app.ui.MainViewModel.EXTRA_CAPCRAFT_AUTO_CONVERT,
+                                false
+                            ) ?: false
+                        )
                     }
                 }
 
@@ -349,8 +358,8 @@ class MainActivity : ComponentActivity() {
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
                                     )
                                 },
-                                onEditorExported = { exportedPath ->
-                                    viewModel.onCapCraftExported(exportedPath)
+                                onEditorExported = { exportedPath, autoConvert ->
+                                    viewModel.onCapCraftExported(exportedPath, autoConvert)
                                 }
                             )
                         } else {
@@ -433,9 +442,18 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
-                                // Floating Bottom Sheet
+                                // Floating Bottom Sheet. Hidden while a
+                                // Saved -> Post auto-conversion runs (or
+                                // its success dialog is up): already
+                                // edited, no basic-edit landing. Error /
+                                // cancel return to Idle and the card
+                                // reappears for manual retry.
+                                val hideBasicCard = autoConvertFromSaved &&
+                                    transcodeState !is TranscodeState.Idle &&
+                                    transcodeState !is TranscodeState.Error &&
+                                    transcodeState !is TranscodeState.Cancelled
                                 val isLandscapeVideo = metadata?.let { it.hasKnownDimensions && it.displayWidth > it.displayHeight } ?: false
-                                PureStatusEditorCard(
+                                if (!hideBasicCard) PureStatusEditorCard(
                                     splitSegments = splitSegments,
                                     selectedPartIndex = selectedPartIndex,
                                     qualityOption = qualityOption,
@@ -610,6 +628,29 @@ class MainActivity : ComponentActivity() {
                                 onRemoveEdit = { viewModel.removeEdit() },
                                 onCancelExport = { viewModel.cancelEditExport() },
                                 onDismiss = { viewModel.toggleEditStep(false) }
+                            )
+                        }
+
+                        // Saved -> Post / Post HD preparation errors:
+                        // visible on Home (no edit dialog is open in
+                        // that flow), retry reuses the saved file.
+                        if (homeError != null && !showEditStep) {
+                            AlertDialog(
+                                onDismissRequest = { viewModel.dismissHomeError() },
+                                title = { Text("Couldn't prepare video") },
+                                text = { Text(homeError!!) },
+                                confirmButton = {
+                                    if (homeErrorRetryable) {
+                                        TextButton(onClick = { viewModel.retryCapCraftExport() }) {
+                                            Text("Retry")
+                                        }
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { viewModel.dismissHomeError() }) {
+                                        Text("Dismiss")
+                                    }
+                                }
                             )
                         }
 

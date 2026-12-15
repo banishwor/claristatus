@@ -41,7 +41,7 @@ flowchart LR
 ## Now
 
 - [ ] **Route B Post HD one encode** — CapCraft compositor frames/PCM → ClariStatus exact encoder, spike proof first (text/filter/effects/transition/speed/audio, exact FHD/HD, splits, A/V sync). Owner: Lucy · Verify: Sophi/Friday.
-- [ ] **Saved → Post auto-convert** — PR #80, Friday, review Sophi PASS, CI pending.
+- [ ] **Saved → Post auto-convert** — PR #80, Friday; preparation errors surface on Home with retry (Lucy bug fix), fresh CI + Sophi/Jarvis re-review pending, encode untouched.
 - [ ] **PR #78 connection state** — HOLD, Lucy fix round (RESUMING=WAIT, compile fix, ROADMAP).
 - [ ] **Step 4 Quick Post basic edit** — checklist locked, sophi builds after Route B/r16 verdict.
 

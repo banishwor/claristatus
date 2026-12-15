@@ -34,9 +34,34 @@ private class Consumer(val stream: StatusStream) : StatusConsumer {
 
 internal suspend fun prepareStatus(
     context: Context, session: MobileSession, fhd: Boolean, progress: (Float) -> Unit
-): List<PreparedStatus> = coroutineScope {
+): List<PreparedStatus> {
     val splitMs = if (fhd) 30_000L else 60_000L
-    val preset = TargetConfigResolver.resolvePreset(durationMs = splitMs)
+    val base = TargetConfigResolver.resolvePreset(durationMs = splitMs)
+    var preset = base
+    // Raw timeline frames can make VBR overshoot the mean cap even at the
+    // preset target. Re-stream the session at a stepped-down target (dims,
+    // level and cap unchanged) instead of rejecting the post outright.
+    repeat(4) { attempt ->
+        try {
+            return prepareOnce(context, session, splitMs, preset, progress)
+        } catch (over: BitrateCeilingExceeded) {
+            if (attempt == 3) throw over
+            val next = retryTargetBps(
+                preset.targetBitrateBps, over.meanBps, over.capBps, base.targetBitrateBps
+            ) ?: throw over
+            android.util.Log.i("DirectStatus",
+                "mean=${over.meanBps} cap=${over.capBps} retry ${attempt + 1} target $next")
+            preset = preset.copy(targetBitrateBps = next)
+            progress(0f)
+        }
+    }
+    error("unreachable")
+}
+
+private suspend fun prepareOnce(
+    context: Context, session: MobileSession, splitMs: Long,
+    preset: CompressionPreset, progress: (Float) -> Unit
+): List<PreparedStatus> = coroutineScope {
     val (w, h) = TargetConfigResolver.calculateTargetDimensions(0, 0, preset.maxEdge)
     val stream = StatusStream()
     val files = mutableListOf<File>()

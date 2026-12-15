@@ -7,6 +7,24 @@ import com.claristatus.app.data.model.CompressionPreset
 import java.io.File
 import kotlin.math.abs
 
+/** Mean video bitrate over the cap: retryable at a lower encoder target. */
+internal class BitrateCeilingExceeded(val meanBps: Long, val capBps: Int) :
+    IllegalStateException(
+        "Video mean bitrate %.2f Mbps exceeds the %.2f Mbps Status ceiling"
+            .format(meanBps / 1_000_000.0, capBps / 1_000_000.0)
+    )
+
+/** Next encoder target after a mean overshoot: scale by cap/mean with a
+ * safety margin, always step down at least 5%, never below 40% of the
+ * preset target. Null when already at the floor. */
+internal fun retryTargetBps(currentBps: Int, meanBps: Long, capBps: Int, presetBps: Int): Int? {
+    if (meanBps <= capBps) return null
+    val scaled = (currentBps * (capBps.toDouble() / meanBps) * 0.97).toInt()
+    val stepped = minOf(scaled, (currentBps * 0.95).toInt())
+    val floor = (presetBps * 0.4).toInt()
+    return stepped.coerceAtLeast(floor).takeIf { it < currentBps }
+}
+
 /** Check the actual MP4 before releasing it to the posting UI. A requested
  * VBR target alone does not establish an output ceiling. */
 internal fun verifyStatus(file: File, w: Int, h: Int, preset: CompressionPreset, part: StatusRange, sound: Boolean) {
@@ -73,7 +91,7 @@ internal fun verifyStatus(file: File, w: Int, h: Int, preset: CompressionPreset,
         // Average is the hard gate (matches the old Quick Post encoder, which
         // WhatsApp accepts). Rolling 1s peak is logged above only: normal VBR
         // keyframe bursts cross the cap even at a correct mean.
-        check(avg <= preset.maxBitrateBps) { "Video exceeds the Status bitrate ceiling" }
+        if (avg > preset.maxBitrateBps) throw BitrateCeilingExceeded(avg, preset.maxBitrateBps)
         if (sound) {
             check(audioBytes > 0 && abs(soundStart) <= 50_000 && abs(soundEnd + 23_220 - part.durationUs) <= 50_000) {
                 "Audio and video boundaries differ by more than 50 ms"

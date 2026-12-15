@@ -57,7 +57,7 @@ def inspect(path, size, cap, frames, silent, level):
         require(max(abs(first), abs(last-frames/30)) <= .05, f'{path}: audio boundary skew')
     print(json.dumps(report, sort_keys=True))
     # Mean is the hard gate; peak_1s_bits is reported only (VBR bursts).
-    require(mean <= cap, f'{path}: bitrate ceiling exceeded')
+    require(mean <= cap, f'{path}: mean {mean/1e6:.2f} Mbps exceeds {cap/1e6:.2f} Mbps ceiling')
 
 
 if __name__ == '__main__':

@@ -118,7 +118,7 @@ fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit, onPostHd: () -> Unit 
                             .clickable { vm.exportSheet = false; onPostHd() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("Post HD", style = Type.BodyStrong.copy(color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold))
+                        Text("Post HD", style = Type.BodyStrong.copy(color = Color(0xFF0B141A), fontSize = 15.sp, fontWeight = FontWeight.Bold))
                     }
                 }
                 Spacer(Modifier.width(12.dp))

@@ -333,7 +333,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
                                 .clip(RoundedCornerShape(10.dp)).background(Color(0xFF25D366))
                                 .clickable { ClariStatusHandoff.deliver(st.uri.toString()) },
                             contentAlignment = Alignment.Center,
-                        ) { Text("Post to WhatsApp", style = Type.BodyStrong.copy(color = Color.White, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)) }
+                        ) { Text("Post to WhatsApp", style = Type.BodyStrong.copy(color = Color(0xFF0B141A), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)) }
                     }
                     Spacer(Modifier.height(26.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {

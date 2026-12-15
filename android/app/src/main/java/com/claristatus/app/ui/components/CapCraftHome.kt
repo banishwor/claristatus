@@ -369,7 +369,7 @@ private fun HomeHeader(phase: String, onStatusTap: () -> Unit) {
                 }
                 Surface(color = Color(0xFF25D366), shape = RoundedCornerShape(10.dp)) {
                     Text(
-                        "1080p • Full quality", color = Color.White,
+                        "1080p • Full quality", color = Color(0xFF0B141A),
                         fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )

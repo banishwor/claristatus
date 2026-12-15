@@ -18,6 +18,7 @@ npm-debug.log*
 # Test and media files
 *.mp4
 !android/app/src/main/res/raw/*.mp4
+!capcraft/src/crates/concat-media/fixtures/*.mp4
 *.apk
 *.xapk
 release/

@@ -25,7 +25,6 @@ env:
   CARGO_INCREMENTAL: 0
   GGML_NATIVE: "OFF"
   NDK_VERSION: 29.0.14206865
-  CAPCRAFT_PIN: d06b7e685f31b2cb87316899eae3a2e51104f517
 
 jobs:
   build-capcraft-apk:
@@ -33,16 +32,14 @@ jobs:
     timeout-minutes: 120
 
     steps:
-      - name: Checkout repository (with capcraft submodule)
+      - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
-      - name: Verify submodule pin + AGPL licence
+      - name: Verify imported CapCraft + AGPL licence
         run: |
-          pin="$(git -C capcraft rev-parse HEAD)"
-          echo "capcraft submodule: $pin"
-          [ "$pin" = "$CAPCRAFT_PIN" ] || { echo "::error::capcraft pin $pin != $CAPCRAFT_PIN"; exit 1; }
+          test -f capcraft/PROVENANCE.md
+          grep -q "d06b7e685f31b2cb87316899eae3a2e51104f517" capcraft/PROVENANCE.md
+          grep -q "GNU AFFERO GENERAL PUBLIC LICENSE" capcraft/LICENSE
           grep -q "GNU AFFERO GENERAL PUBLIC LICENSE" LICENSE
           test -f NOTICE && test -f THIRD_PARTY_NOTICES.md
           grep -q "AGPL-3.0-or-later" README.md

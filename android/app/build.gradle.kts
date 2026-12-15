@@ -85,7 +85,7 @@ android {
 }
 
 dependencies {
-    // CapCraft video editor (AGPL-3.0-or-later, submodule library module).
+    // CapCraft video editor (AGPL-3.0-or-later, imported library module).
     implementation(project(":capcraft"))
 
     // Core AndroidX & Coroutines

@@ -584,7 +584,7 @@ private fun EditTab(
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth().height(84.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CreateCard("New video", Modifier.weight(1.7f), onNewVideo) {
+                    CreateCard("New video", Modifier.weight(1.7f), onNewVideo, subtitle = "Advance edit") {
                         Glyph(LucideIcons.Plus, Home.OnInk, size = 18.dp)
                     }
                     CreateCard("Edit photo", Modifier.weight(1f), onCaptions) {
@@ -809,15 +809,18 @@ private fun HeroArt(modifier: Modifier) {
 
 /** A create card over the picture: a dark rounded square with the glyph, the label under it. */
 @Composable
-private fun CreateCard(label: String, modifier: Modifier, onClick: () -> Unit, glyph: @Composable () -> Unit) {
+private fun CreateCard(label: String, modifier: Modifier, onClick: () -> Unit, subtitle: String? = null, glyph: @Composable () -> Unit) {
     Column(
         modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Home.Card).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box(Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Home.Ink), contentAlignment = Alignment.Center) { glyph() }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Text(label, style = ink(15f, FontWeight.Medium), maxLines = 1)
+        if (subtitle != null) {
+            Text(subtitle, style = ink(12f, FontWeight.Normal, Home.Muted), maxLines = 1)
+        }
     }
 }
 

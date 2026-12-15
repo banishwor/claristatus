@@ -345,38 +345,38 @@ private fun HomeShell(
     }
 }
 
-/** Branding + tagline left, small WhatsApp status top-right. */
+/** Branding + badge left, WhatsApp status top-right. Two rows so
+ * the chip never squeezes the title/badge at font scale 1.3. */
 @Composable
 private fun HomeHeader(phase: String, onStatusTap: () -> Unit) {
     val showTagline = LocalDensity.current.fontScale <= 1.15f
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "ClariStatus", color = Color.White, fontWeight = FontWeight.Bold,
-                fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (showTagline) {
-                    Text(
-                        "Clear status, full quality",
-                        color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Surface(color = Color(0xFF25D366), shape = RoundedCornerShape(10.dp)) {
-                    Text(
-                        "1080p • Full quality", color = Color(0xFF0B141A),
-                        fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
+            WhatsAppStatus(phase = phase, onClick = onStatusTap)
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (showTagline) {
+                Text(
+                    "Clear status, full quality",
+                    color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Surface(color = Color(0xFF25D366), shape = RoundedCornerShape(10.dp)) {
+                Text(
+                    "1080p • Full quality", color = Color.White,
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
             }
         }
-        WhatsAppStatus(phase = phase, onClick = onStatusTap)
     }
 }
 

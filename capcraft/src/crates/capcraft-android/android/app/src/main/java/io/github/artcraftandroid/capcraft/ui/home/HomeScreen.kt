@@ -583,7 +583,7 @@ private fun EditTab(
                     modifier = Modifier.padding(horizontal = 16.dp).clickable(onClick = onNewVideo),
                 )
                 Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth().height(84.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().height(78.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CreateCard("New video", Modifier.weight(1.7f), onNewVideo, subtitle = "Advance edit") {
                         Glyph(LucideIcons.Plus, Home.OnInk, size = 18.dp)
                     }
@@ -637,26 +637,26 @@ private fun EditTab(
                     row.forEach { s ->
                         if (s == null) {
                             Column(
-                                Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(12.dp))
+                                Modifier.weight(1f).height(78.dp).clip(RoundedCornerShape(12.dp))
                                     .background(Home.Tile).clickable { showAllTools = true }
-                                    .padding(horizontal = 4.dp, vertical = 14.dp),
+                                    .padding(horizontal = 4.dp, vertical = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
-                                Glyph(LucideIcons.Grid3x3, Home.Ink, size = 26.dp)
-                                Spacer(Modifier.height(10.dp))
+                                Glyph(LucideIcons.Grid3x3, Home.Ink, size = 24.dp)
+                                Spacer(Modifier.height(6.dp))
                                 Text("View all", style = ink(13f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         } else {
                         Column(
-                            Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(12.dp))
+                            Modifier.weight(1f).height(78.dp).clip(RoundedCornerShape(12.dp))
                                 .background(Home.Tile).clickable { onShortcut(s) }
-                                .padding(horizontal = 4.dp, vertical = 14.dp),
+                                .padding(horizontal = 4.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Glyph(s.icon, Home.Ink, size = 26.dp)
-                            Spacer(Modifier.height(10.dp))
+                            Glyph(s.icon, Home.Ink, size = 24.dp)
+                            Spacer(Modifier.height(6.dp))
                             Text(s.label, style = ink(13f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         }
@@ -698,14 +698,14 @@ private fun AllToolsSheet(onClose: () -> Unit, onTool: (Shortcut) -> Unit) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { s ->
                             Column(
-                                Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(12.dp))
+                                Modifier.weight(1f).height(78.dp).clip(RoundedCornerShape(12.dp))
                                     .background(Home.Tile).clickable { onTool(s) }
-                                    .padding(horizontal = 4.dp, vertical = 14.dp),
+                                    .padding(horizontal = 4.dp, vertical = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
-                                Glyph(s.icon, Home.Ink, size = 26.dp)
-                                Spacer(Modifier.height(10.dp))
+                                Glyph(s.icon, Home.Ink, size = 24.dp)
+                                Spacer(Modifier.height(6.dp))
                                 Text(s.label, style = ink(13f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -783,9 +783,9 @@ private fun HeroArt(modifier: Modifier) {
         drawRect(Brush.linearGradient(listOf(Color(0xFF0E7C86), Color(0xFF27B9D9), Color(0xFF5C9CF0), Color(0xFF8B7CF2)), Offset.Zero, Offset(w, h * 0.85f)))
         // ClariStatus identity: WhatsApp-green status rings around
         // story frames, top-right, behind the Connected chip.
-        val ringC = Offset(w * 0.86f, h * 0.30f)
-        drawCircle(Color(0xFF25D366), w * 0.115f, ringC, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.012f))
-        drawCircle(Color.White.copy(alpha = 0.55f), w * 0.085f, ringC, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.006f))
+        val ringC = Offset(w * 0.62f, h * 0.34f)
+        drawCircle(Color(0xFF25D366).copy(alpha = 0.75f), w * 0.085f, ringC, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.012f))
+        drawCircle(Color.White.copy(alpha = 0.45f), w * 0.062f, ringC, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.006f))
         drawRoundRect(Color.White.copy(alpha = 0.28f), Offset(ringC.x - w * 0.032f, ringC.y - w * 0.057f), Size(w * 0.064f, w * 0.114f), CornerRadius(w * 0.012f))
         drawCircle(Color(0xFF25D366).copy(alpha = 0.5f), w * 0.07f, Offset(w * 0.68f, h * 0.16f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.008f))
         drawCircle(Brush.radialGradient(listOf(Color(0x66FFFFFF), Color.Transparent), Offset(w * 0.85f, h * 0.12f), w * 0.5f), w * 0.5f, Offset(w * 0.85f, h * 0.12f))

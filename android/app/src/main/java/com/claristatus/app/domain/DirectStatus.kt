@@ -37,10 +37,11 @@ private class Consumer(val stream: StatusStream, val skip: PartSkip) : StatusCon
 
 internal suspend fun prepareStatus(
     context: Context, session: MobileSession, fhd: Boolean, progress: (Float) -> Unit,
+    quality: QuickQuality = QuickQuality.CLASSIC,
     retrying: (Int?) -> Unit = {}
 ): List<PreparedStatus> {
     val splitMs = if (fhd) 30_000L else 60_000L
-    val base = TargetConfigResolver.resolvePreset(durationMs = splitMs)
+    val base = quality.applyTo(TargetConfigResolver.resolvePreset(durationMs = splitMs))
     var ranges: List<StatusRange>? = null
     var retryPart: Int? = null
     // Raw timeline frames can make VBR overshoot the mean cap even at the

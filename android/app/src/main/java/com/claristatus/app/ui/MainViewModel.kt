@@ -245,9 +245,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var thumbnailJob: Job? = null
 
+    private val generation = com.claristatus.app.domain.PickGeneration()
+    private val _quick = MutableStateFlow<QuickPick?>(null)
+    internal val quick = _quick.asStateFlow()
+    private var picking: Job? = null
+
+    private fun invalidatePick(): Long {
+        val token = generation.advance()
+        picking?.cancel()
+        _isLoadingMetadata.value = false
+        _quick.value?.release()
+        _quick.value = null
+        return token
+    }
+
     fun onVideoPicked(uri: Uri) {
+        if (batchActive) return
+        val token = invalidatePick()
+        _selectedUri.value = null
+        _metadata.value = null
+        _bgFrameBitmap.value = null
+        _autoConvertFromSaved.value = false
+        thumbnailJob?.cancel()
         clearEditState()
-        viewModelScope.launch {
+        picking = viewModelScope.launch {
             _isLoadingMetadata.value = true
             _durationError.value = null
             _metadataError.value = null
@@ -256,8 +277,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = try {
                 metadataExtractor.extract(uri)
             } finally {
-                _isLoadingMetadata.value = false
+                if (generation.current(token)) _isLoadingMetadata.value = false
             }
+            if (!generation.current(token)) return@launch
 
             result.onFailure { error ->
                 android.util.Log.w("ClariStatus", "Metadata extraction failed for picked video", error)
@@ -275,6 +297,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     return@onSuccess
                 }
 
+                _quick.value = QuickPick(getApplication<Application>(), uri, meta)
                 _selectedUri.value = uri
                 _metadata.value = meta
                 _selectedPartIndex.value = 1
@@ -290,7 +313,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         targetWidth = 480,
                         targetHeight = 640
                     )
-                    _bgFrameBitmap.value = frame
+                    if (generation.current(token)) _bgFrameBitmap.value = frame
                 }
 
                 // 2. Calculate initial split segments
@@ -550,6 +573,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showHomeError("Conversion is in progress. Wait for it to finish, then tap Retry.", retryable = true)
             return
         }
+        val token = invalidatePick()
         // No selection is the home-editor case (approved UI spec):
         // the export itself becomes the selection for conversion.
         viewModelScope.launch {
@@ -577,6 +601,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     check(outputFile.length() > 0L) { "exported file empty" }
                 }
             }
+            if (!generation.current(token)) { outputFile.delete(); return@launch }
             if (copied.isFailure) {
                 outputFile.delete()
                 showHomeError(
@@ -585,7 +610,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 return@launch
             }
-            metadataExtractor.extract(Uri.fromFile(outputFile)).onSuccess { meta ->
+            val readBack = metadataExtractor.extract(Uri.fromFile(outputFile))
+            if (!generation.current(token)) { outputFile.delete(); return@launch }
+            readBack.onSuccess { meta ->
                 if (!VideoSplitter.isDurationSupported(meta.durationMs)) {
                     outputFile.delete()
                     showHomeError(
@@ -722,7 +749,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             context = context,
             sourceUri = uri,
             segments = segments,
-            preset = _currentPreset.value,
+            preset = _quick.value?.quality?.applyTo(_currentPreset.value) ?: _currentPreset.value,
             sourceWidth = _metadata.value?.displayWidth ?: 0,
             sourceHeight = _metadata.value?.displayHeight ?: 0,
             framingMode = _framingMode.value,
@@ -757,6 +784,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        invalidatePick()
         super.onCleared()
         serviceStateJob?.cancel()
         if (serviceBound) {
@@ -1533,6 +1561,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun reset() {
+        invalidatePick()
         cancelCompression()
         clearEditState()
         _selectedUri.value = null

@@ -385,7 +385,6 @@ no_logout() {
     exit 1
   fi
 }
-PAIRING=1
 require_ui "Link WhatsApp"
 tap_quick_post
 require_ui "Start pairing"
@@ -426,6 +425,13 @@ require_ui "Logout / re-link"
 shot 03d_fixture_linked_settings
 dumpwin 03d_fixture_linked_settings
 log "UI_FIXTURE Settings pairing stayed on Settings"
+tap_text "Logout / re-link" || exit 1
+require_ui "Logout / re-link WhatsApp?"
+shot 07c_logout_confirm
+dumpwin 07c_logout_confirm
+log "LOGOUT_CONFIRM=1"
+tap_text "Cancel" || exit 1
+require_ui "Logout / re-link"
 walk_phase stream-replaced
 require_ui "Session replaced"
 require_ui "Connection help"
@@ -555,8 +561,11 @@ walk_quick_edit() {
   back
 }
 EDITOR_REACHED=0
+walk_phase connected
+require_ui "Connected"
 walk_quick_edit 04_quick
 log "EDITOR_REACHED=$EDITOR_REACHED"
+walk_phase not-started
 
 # ---- Editor Post HD/Export bar (New video -> pick clip -> editor) ----
 # The bonus above reaches the Quick Post trim card, not the CapCraft
@@ -676,28 +685,13 @@ capture_settings() {
 # ---- Settings tab (default font) ----
 capture_settings 07b_settings
 
-# ---- Logout confirm: nothing clears until Logout; Cancel dismisses ----
+# Linked and recovery Settings were captured before the edit walk.
+# Confirm the restored unlinked state still hides logout.
 if open_settings; then
-  grab_dump
-  if [ "$PAIRING" = "1" ]; then
-    if grep -q "Logout / re-link" /tmp/dump.xml; then
-      log "WALK FAILED: logout offered without a linked account"
-      exit 1
-    fi
-    log "LOGOUT_HIDDEN=1"
-  elif tap_text "Logout / re-link"; then
-    sleep 2; shot 07c_logout_confirm; dumpwin 07c_logout_confirm
-    if grep -qF "Logout / re-link WhatsApp?" emulator_dumps/07c_logout_confirm.xml; then
-      log "LOGOUT_CONFIRM=1"
-    else
-      log "LOGOUT_CONFIRM=0"
-    fi
-    tap_text "Cancel" || back
-    sleep 2
-  else
-    log "LOGOUT_CONFIRM=0 (row not tappable)"
-  fi
-  back; sleep 2
+  require_ui "Link WhatsApp"
+  no_logout
+  log "LOGOUT_HIDDEN=1"
+  back
 fi
 
 # ---- Home at font_scale 1.3 (budget-phone accessibility) ----

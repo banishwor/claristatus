@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import io.github.artcraftandroid.capcraft.ui.Palette
@@ -53,7 +54,9 @@ internal fun QuickControls(pick: QuickPick, guides: Boolean, toggleGuides: () ->
                 OutlinedTextField(e.text, { pick.edit = e.copy(text = it) },
                     Modifier.fillMaxWidth(), singleLine = true, label = { Text("Text · drag on video") })
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    TextButton(onClick = toggleGuides) { Text(if (guides) "Guides on" else "Guides off") }
+                    TextButton(onClick = toggleGuides, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                        Text(if (guides) "Guides on" else "Guides off", style = MaterialTheme.typography.labelMedium)
+                    }
                     for ((name, hex) in listOf("White" to "#ffffff", "Black" to "#000000",
                         "Gold" to "#ffce54", "Pink" to "#ff8491", "Aqua" to "#52ffdb")) {
                         Box(Modifier.size(48.dp).semantics { contentDescription = name }.clickable {
@@ -65,10 +68,16 @@ internal fun QuickControls(pick: QuickPick, guides: Boolean, toggleGuides: () ->
                 Level("Size", e.size, 0.025f..0.1f) { pick.edit = e.copy(size = it).move(0f, 0f) }
             }
             2 -> {
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     QuickFilter.entries.forEach { look ->
-                        FilterChip(e.filter == look, { pick.edit = e.copy(filter = look) },
-                            { Text(look.title) }, Modifier.padding(end = 6.dp))
+                        val selected = e.filter == look
+                        Box(Modifier.weight(1f).heightIn(min = 48.dp)
+                            .selectable(selected) { pick.edit = e.copy(filter = look) }
+                            .background(if (selected) Palette.DockSelected else Palette.Timeline),
+                            contentAlignment = Alignment.Center) {
+                            Text(look.title, color = if (selected) aqua else Color.White,
+                                style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
                 if (e.filter != QuickFilter.NONE) Level("Intensity", e.intensity) {

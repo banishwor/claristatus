@@ -411,20 +411,34 @@ PYEOF
     back
   fi
   tap_text "Basic edit" || { log "QUICK_EDIT_$prefix=0 entry"; back; return; }
-  for tool in Trim Text Filter Speed Music; do
+  # Trim is the initial panel. A prefix tap on "Trim" also matches the range slider.
+  shot "${prefix}_Trim"; dumpwin "${prefix}_Trim"
+  for tool in Text Filter Speed Music; do
     tap_text "$tool" || { log "QUICK_EDIT_$prefix=0 missing $tool"; back; back; return; }
     if [ "$tool" = "Filter" ]; then tap_text "Warm" || log "MISS Warm"; fi
+    if [ "$tool" = "Speed" ]; then tap_text "2.0×" || log "MISS double speed"; fi
     sleep 2
     shot "${prefix}_$tool"; dumpwin "${prefix}_$tool"
   done
   back
+  # Require a rendered frame of the edited snapshot, not just an enabled button.
+  for attempt in $(seq 1 10); do
+    grab_dump
+    grep -q 'content-desc="Edited video"' /tmp/dump.xml && break
+    sleep 1
+  done
   shot "${prefix}_back"; dumpwin "${prefix}_back"
   if grep -q "Edit again" "emulator_dumps/${prefix}_back.xml" && tap_text "Discard edits"; then
     shot "${prefix}_discard"; dumpwin "${prefix}_discard"
     if grep -q "Discard all edits" "emulator_dumps/${prefix}_discard.xml" && tap_text "Discard edits"; then
       grab_dump
-      if grep -q "Basic edit" /tmp/dump.xml; then
-        log "QUICK_EDIT_${prefix}=1 navigation only, inspect frames"
+      if grep -q "Basic edit" /tmp/dump.xml &&
+         grep -q "8.00 s" /tmp/dump.xml &&
+         grep -q "8.00 s" "emulator_dumps/${prefix}_Trim.xml" &&
+         grep -q "Intensity" "emulator_dumps/${prefix}_Filter.xml" &&
+         grep -q "4.00 s" "emulator_dumps/${prefix}_back.xml" &&
+         grep -q 'content-desc="Edited video"' "emulator_dumps/${prefix}_back.xml"; then
+        log "QUICK_EDIT_${prefix}=1 Warm + 2x preview, discard restored 8s"
         back
         return
       fi
@@ -620,6 +634,11 @@ else
 fi
 capture_settings 08b_settings_font130
 walk_quick_edit 08d_quick_font130
+if grep -q "^QUICK_EDIT_04_quick=1 " "$LOG" && grep -q "^QUICK_EDIT_08d_quick_font130=1 " "$LOG"; then
+  log "EDIT_APPLIED=1"
+else
+  log "EDIT_APPLIED=0"
+fi
 adb shell settings put system font_scale 1.0
 
 log "WALK DONE"

@@ -159,6 +159,7 @@ internal fun QuickPostScreen(
 private fun QuickMonitor(pick: QuickPick, textTool: Boolean, guides: Boolean) {
     val edit = pick.edit
     var image by remember { mutableStateOf<Bitmap?>(null) }
+    var rendered by remember { mutableStateOf<QuickEdit?>(null) }
     var at by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -196,6 +197,7 @@ private fun QuickMonitor(pick: QuickPick, textTool: Boolean, guides: Boolean) {
                         image = withContext(Threads.preview) {
                             session.frame(last, 360u, 600u, if (running) Motion.PLAYING else Motion.STILL).toBitmap()
                         } ?: error("No frame")
+                        rendered = edit
                     }
                     delay(if (running) 16 else 50)
                 }
@@ -211,7 +213,7 @@ private fun QuickMonitor(pick: QuickPick, textTool: Boolean, guides: Boolean) {
                     pick.edit = pick.edit.move(delta.x / size.width, delta.y / size.height)
                 }
             }, contentAlignment = Alignment.Center) {
-            image?.let { Image(it.asImageBitmap(), "Edited video", Modifier.fillMaxSize()) }
+            image?.let { Image(it.asImageBitmap(), if (rendered == edit) "Edited video" else "Updating preview", Modifier.fillMaxSize()) }
             if (textTool && guides) for (alignment in listOf(Alignment.TopCenter, Alignment.BottomCenter)) {
                 Box(Modifier.align(alignment).fillMaxWidth().fillMaxHeight(.18f)
                     .background(Color.Black.copy(alpha = .65f)), contentAlignment = Alignment.Center) {

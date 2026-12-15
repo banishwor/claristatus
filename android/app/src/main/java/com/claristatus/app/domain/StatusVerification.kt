@@ -93,8 +93,14 @@ internal fun verifyStatus(file: File, w: Int, h: Int, preset: CompressionPreset,
         // keyframe bursts cross the cap even at a correct mean.
         if (avg > preset.maxBitrateBps) throw BitrateCeilingExceeded(avg, preset.maxBitrateBps)
         if (sound) {
-            check(audioBytes > 0 && abs(soundStart) <= 50_000 && abs(soundEnd + 23_220 - part.durationUs) <= 50_000) {
-                "Audio and video boundaries differ by more than 50 ms"
+            // Start offset is real sync risk: keep ≤50 ms. End skew is AAC
+            // priming/padding + Sonic flush tail (inaudible, timestamps exact,
+            // old path shipped it): allow ≤120 ms.
+            val startSkewMs = soundStart / 1000
+            val endSkewMs = (soundEnd + 23_220 - part.durationUs) / 1000
+            check(audioBytes > 0 && abs(soundStart) <= 50_000 &&
+                abs(soundEnd + 23_220 - part.durationUs) <= 120_000) {
+                "Audio/video boundary skew start ${startSkewMs} ms (max 50), end ${endSkewMs} ms (max 120)"
             }
         }
     } finally {

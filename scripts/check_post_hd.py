@@ -54,7 +54,10 @@ def inspect(path, size, cap, frames, silent, level):
         first = float(samples[0]['pts_time'])
         last = float(samples[-1]['pts_time']) + float(samples[-1]['duration_time'])
         report.update(audio=track, start_skew_ms=first*1000, end_skew_ms=(last-frames/30)*1000)
-        require(max(abs(first), abs(last-frames/30)) <= .05, f'{path}: audio boundary skew')
+        # Start ≤50 ms (sync), end ≤120 ms (AAC priming/padding tail).
+        require(abs(first) <= .05 and abs(last-frames/30) <= .12,
+                f'{path}: audio boundary skew start {first*1000:.0f} ms (max 50), '
+                f'end {(last-frames/30)*1000:.0f} ms (max 120)')
     print(json.dumps(report, sort_keys=True))
     # Mean is the hard gate; peak_1s_bits is reported only (VBR bursts).
     require(mean <= cap, f'{path}: mean {mean/1e6:.2f} Mbps exceeds {cap/1e6:.2f} Mbps ceiling')

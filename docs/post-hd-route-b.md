@@ -21,7 +21,7 @@ Sophi and Friday should record the exact build SHA, device, MediaCodec name, log
        python3 scripts/check_post_hd.py HD 2250 h1.mp4 h2.mp4
 
    Attach JSON and DirectStatus logs for every part. Check FHD 1152×1920 at 3200000 target and 3500000 ceiling, HD 768×1280 at 2200000 target and 2500000 ceiling, 30 fps, AVC High 4.2 for FHD (1152x1920 exceeds Level 4.1 macroblock limits) and High 4.1 for HD, first sync frame and one-second GOP, AAC 44100 Hz with 128000 requested. VBR targets are requests. The guard rejects mean video rates above the ceiling; rolling one-second peak is logged/reported only, matching the old Quick Post encoder (normal VBR keyframe bursts cross the cap at a correct mean). It cannot force a hardware encoder to respect that limit. Measure high-motion cases.
-4. Check boundary skew within 50 ms and separately measure flash/click alignment before and after each cut. Inspect for missing or repeated content. The checker cannot establish content sync or encode count.
+4. Check boundary skew start within 50 ms, end within 120 ms (AAC padding tail) and separately measure flash/click alignment before and after each cut. Inspect for missing or repeated content. The checker cannot establish content sync or encode count.
 5. Cancel under load and between parts. Force decoder failure and codec rejection. Check no partial outputs, no posting, no automatic fallback, a responsive editor and successful retry after recovery. Record memory and elapsed time on device.
 
 — Lucy

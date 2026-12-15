@@ -76,8 +76,10 @@ internal class PartSkip(private val startFrame: Long) {
 
 /** One streamed pass passed [passed] parts, then part [partIndex] overshot
  * the mean bitrate cap. Ownership of [passed] moves to the retry loop. */
-internal class PartBitrateFailure<T>(
-    val partIndex: Int, val passed: List<T>, val over: BitrateCeilingExceeded
+// Not generic: Throwable subclasses cannot have type parameters. The
+// retry loop casts [passed] back to its part type.
+internal class PartBitrateFailure(
+    val partIndex: Int, val passed: List<*>, val over: BitrateCeilingExceeded
 ) : Exception(over.message, over)
 
 /**
@@ -106,7 +108,7 @@ internal suspend fun <T> encodePartsRetryingFailed(
                 check(rest.isNotEmpty()) { "No Status parts encoded" }
                 passed += rest
                 return passed
-            } catch (failure: PartBitrateFailure<*>) {
+            } catch (failure: PartBitrateFailure) {
                 @Suppress("UNCHECKED_CAST")
                 passed += failure.passed as List<T>
                 check(failure.partIndex == passed.size) {

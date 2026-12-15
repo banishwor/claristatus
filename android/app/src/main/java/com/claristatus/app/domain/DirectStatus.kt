@@ -141,7 +141,7 @@ private suspend fun prepareFrom(
         check(stream.pictures.isEmpty()) { "Unexpected extra frames" }
         results
     } catch (error: Throwable) {
-        if (error !is PartBitrateFailure<*>) files.forEach { it.delete() }
+        if (error !is PartBitrateFailure) files.forEach { it.delete() }
         throw error
     } finally {
         stream.stopped.set(true)

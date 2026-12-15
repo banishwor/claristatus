@@ -38,16 +38,16 @@ private class Consumer(val stream: StatusStream, val skip: PartSkip) : StatusCon
 internal suspend fun prepareStatus(
     context: Context, session: MobileSession, fhd: Boolean, progress: (Float) -> Unit,
     retrying: (Int?) -> Unit = {},
-    // TEST ONLY (ladder-up, Bani-approved 2026-12-15): override FHD target,
-    // cap = target + 0.3 Mbps. Null = shipped preset, unchanged. Remove
-    // after ladder results; never merge a spec change on this alone.
-    testTargetBps: Int? = null
+    // FHD quality choice (Bani 2026-12-15, ladder-proven to 12 Mbps):
+    // 4/8/12 Mbps, default 8 in UI. Cap = target +10% so encoder VBR
+    // overshoot does not force a retry on almost every post.
+    qualityTargetBps: Int? = null
 ): List<PreparedStatus> {
     val splitMs = if (fhd) 30_000L else 60_000L
     val resolved = TargetConfigResolver.resolvePreset(durationMs = splitMs)
-    val base = if (fhd && testTargetBps != null) resolved.copy(
-        targetBitrateBps = testTargetBps,
-        maxBitrateBps = testTargetBps + 300_000
+    val base = if (fhd && qualityTargetBps != null) resolved.copy(
+        targetBitrateBps = qualityTargetBps,
+        maxBitrateBps = qualityTargetBps + qualityTargetBps / 10
     ) else resolved
     var ranges: List<StatusRange>? = null
     var retryPart: Int? = null

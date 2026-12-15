@@ -24,6 +24,7 @@ internal fun PostHdDialog(session: MobileSession, close: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var retryPart by remember { mutableStateOf<Int?>(null) }
+    var qualityMbps by remember { mutableIntStateOf(8) }
     var result by remember { mutableStateOf<List<PreparedStatus>?>(null) }
     DisposableEffect(Unit) {
         onDispose { result?.forEach { it.file.delete() } }
@@ -33,7 +34,7 @@ internal fun PostHdDialog(session: MobileSession, close: () -> Unit) {
         return
     }
 
-    fun prepare(fhd: Boolean, testTargetBps: Int? = null) {
+    fun prepare(fhd: Boolean, qualityTargetBps: Int? = null) {
         if (job != null) return
         progress = 0f
         retryPart = null
@@ -41,7 +42,7 @@ internal fun PostHdDialog(session: MobileSession, close: () -> Unit) {
         job = scope.launch {
             try {
                 result = prepareStatus(
-                    context, session, fhd, { progress = it }, { retryPart = it }, testTargetBps
+                    context, session, fhd, { progress = it }, { retryPart = it }, qualityTargetBps
                 )
             } catch (_: TimeoutCancellationException) {
                 error = "Preparation timed out. No video was posted."
@@ -73,25 +74,25 @@ internal fun PostHdDialog(session: MobileSession, close: () -> Unit) {
                         ?: "Preparing Status · ${(progress * 100).toInt()}%"
                 )
                 error != null -> Text("Could not prepare Status. ${error.orEmpty()} Choose a preset to retry.")
-                else -> Text("Choose a quality. You can review before sending. Test rungs are ladder-up only.")
+                else -> Text("Choose a quality. You can review before sending. Higher quality means a larger file and slower upload.")
             }
         },
         confirmButton = {
             if (job == null) {
                 Column {
                     Row {
+                        FilterChip(selected = qualityMbps == 4, onClick = { qualityMbps = 4 },
+                            label = { Text("4 · Smaller") })
+                        FilterChip(selected = qualityMbps == 8, onClick = { qualityMbps = 8 },
+                            label = { Text("8 · Balanced") })
+                        FilterChip(selected = qualityMbps == 12, onClick = { qualityMbps = 12 },
+                            label = { Text("12 · Max") })
+                    }
+                    Row {
                         TextButton(onClick = { prepare(false) }) { Text("HD · 60s") }
-                        Button(onClick = { prepare(true) }) { Text("FHD · 30s") }
-                    }
-                    // TEST ONLY ladder-up rungs (Bani-approved 2026-12-15).
-                    Row {
-                        TextButton(onClick = { prepare(true, 4_500_000) }) { Text("Test 4.5") }
-                        TextButton(onClick = { prepare(true, 5_500_000) }) { Text("Test 5.5") }
-                        TextButton(onClick = { prepare(true, 7_000_000) }) { Text("Test 7") }
-                    }
-                    Row {
-                        TextButton(onClick = { prepare(true, 9_000_000) }) { Text("Test 9") }
-                        TextButton(onClick = { prepare(true, 12_000_000) }) { Text("Test 12") }
+                        Button(onClick = { prepare(true, qualityMbps * 1_000_000) }) {
+                            Text("FHD · 30s")
+                        }
                     }
                 }
             }

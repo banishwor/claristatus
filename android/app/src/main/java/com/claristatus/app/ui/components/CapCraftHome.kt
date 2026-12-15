@@ -539,7 +539,7 @@ private fun SettingsRowNative(label: String, value: String?, onClick: (() -> Uni
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
         Row(
-            Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 20.dp),
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(label, color = ink, fontSize = 16.sp, modifier = Modifier.weight(1f))

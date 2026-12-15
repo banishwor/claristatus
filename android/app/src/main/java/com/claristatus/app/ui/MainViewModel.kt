@@ -582,6 +582,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // the export itself becomes the selection for conversion.
         val generation = ++selectionGeneration
         preparingGeneration = generation
+        // Superseding an in-flight pick: its finally now skips
+        // clearing the metadata spinner (generation mismatch), so
+        // clear it here or "Reading video" sticks until restart.
+        _isLoadingMetadata.value = false
         _isPreparingCapCraftExport.value = true
         prepareJob = viewModelScope.launch {
           try {

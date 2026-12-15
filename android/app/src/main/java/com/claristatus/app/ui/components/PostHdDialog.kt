@@ -89,6 +89,10 @@ internal fun PostHdDialog(session: MobileSession, close: () -> Unit) {
                         TextButton(onClick = { prepare(true, 5_500_000) }) { Text("Test 5.5") }
                         TextButton(onClick = { prepare(true, 7_000_000) }) { Text("Test 7") }
                     }
+                    Row {
+                        TextButton(onClick = { prepare(true, 9_000_000) }) { Text("Test 9") }
+                        TextButton(onClick = { prepare(true, 12_000_000) }) { Text("Test 12") }
+                    }
                 }
             }
         },

@@ -610,7 +610,13 @@ if grep -q "Quick Post" emulator_dumps/08_picker_font130.xml; then
 else
   log "QUICK_POST_FONT130=0"
 fi
-# All tools at font130: tool labels must wrap, not truncate.
+# All tools at font130: tool labels must wrap, not truncate. The
+# editor leg above created a project, so Recent projects pushes the
+# second tools row below the fold at rest (Quick Post stays pinned);
+# scroll the home up first, as a user would, then tap View all.
+adb shell input swipe 360 850 360 450 300
+sleep 2
+shot 08a_home_scrolled_font130; dumpwin 08a_home_scrolled_font130
 if tap_text "View all"; then
   sleep 2; shot 08c_all_tools_font130; dumpwin 08c_all_tools_font130
   grep -q "Remove background" emulator_dumps/08c_all_tools_font130.xml && log "ALL_TOOLS_FONT130=1" || log "ALL_TOOLS_FONT130=0"

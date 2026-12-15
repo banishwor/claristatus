@@ -613,8 +613,8 @@ private fun EditTab(
         if (projects.isNotEmpty() || hasConversions) {
             Text(
                 "Recent projects",
-                style = ink(15f, FontWeight.Bold),
-                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+                style = ink(cappedSp(15f), FontWeight.Bold),
+                modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
             )
             // Conversions (host tiles, Posted + Repost) live inside the
             // same Recent projects strip as editor projects: one section.
@@ -627,7 +627,7 @@ private fun EditTab(
                 conversionTiles()
                 projects.take(12).forEach { p -> StripTile(p) { onOpen(p) } }
                 Box(
-                    Modifier.size(46.dp, 70.dp)
+                    Modifier.size(46.dp, 64.dp)
                         .clip(RoundedCornerShape(6.dp)).background(Home.More).clickable(onClick = onAllProjects),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -637,7 +637,7 @@ private fun EditTab(
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
         }
         // Tools in grey boxes, as the target home draws them (deliberate
         // deviation from the bare-icon grid; screenshot vote judges it).
@@ -844,7 +844,7 @@ private fun CreateCard(label: String, modifier: Modifier, onClick: () -> Unit, s
 @Composable
 private fun StripTile(p: ProjectSummary, onClick: () -> Unit) {
     val cover = rememberCover(p)
-    Box(Modifier.size(70.dp).clip(RoundedCornerShape(6.dp)).background(Home.Tile).clickable(onClick = onClick)) {
+    Box(Modifier.size(64.dp).clip(RoundedCornerShape(6.dp)).background(Home.Tile).clickable(onClick = onClick)) {
         cover?.let { Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxWidth().height(28.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000)))))
         Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 5.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

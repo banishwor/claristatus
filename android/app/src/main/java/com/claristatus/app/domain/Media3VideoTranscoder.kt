@@ -134,29 +134,7 @@ class Media3VideoTranscoder(private val context: Context) {
                 hasIntroAnimation = hasIntroAnimation
             )
 
-            // 3. Configure hardware encoder constraints (AVC High Profile, VBR, 1s GOP cadence).
-            // effectiveBitrateBps is min(target, max): the preset's
-            // maxBitrateBps cap reaches the encoder here rather than
-            // sitting unenforced in the preset.
-            val encoderSettings = VideoEncoderSettings.Builder()
-                .setBitrate(preset.effectiveBitrateBps)
-                .setBitrateMode(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
-                .setEncodingProfileLevel(
-                    MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
-                    MediaCodecInfo.CodecProfileLevel.AVCLevel41
-                )
-                .setiFrameIntervalSeconds(preset.iFrameIntervalSeconds)
-                .build()
-
-            val audioEncoderSettings = AudioEncoderSettings.Builder()
-                .setBitrate(128_000)
-                .build()
-
-            val encoderFactory = DefaultEncoderFactory.Builder(context)
-                .setRequestedVideoEncoderSettings(encoderSettings)
-                .setRequestedAudioEncoderSettings(audioEncoderSettings)
-                .setEnableFallback(true)
-                .build()
+            val encoderFactory = statusEncoderFactory(context, preset)
 
             // 4. Build Transformer instance
             val transformer = Transformer.Builder(context)
@@ -367,4 +345,27 @@ class Media3VideoTranscoder(private val context: Context) {
             .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
             .build()
     }
+}
+
+/** Both file conversion and direct timeline posting use the same codec policy. */
+internal fun statusEncoderFactory(context: Context, preset: CompressionPreset): DefaultEncoderFactory {
+    val encoderSettings = VideoEncoderSettings.Builder()
+        .setBitrate(preset.effectiveBitrateBps)
+        .setBitrateMode(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
+        .setEncodingProfileLevel(
+            MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+            MediaCodecInfo.CodecProfileLevel.AVCLevel41
+        )
+        .setiFrameIntervalSeconds(preset.iFrameIntervalSeconds)
+        .build()
+
+    val audioEncoderSettings = AudioEncoderSettings.Builder()
+        .setBitrate(128_000)
+        .build()
+
+    return  DefaultEncoderFactory.Builder(context)
+        .setRequestedVideoEncoderSettings(encoderSettings)
+        .setRequestedAudioEncoderSettings(audioEncoderSettings)
+        .setEnableFallback(true)
+        .build()
 }

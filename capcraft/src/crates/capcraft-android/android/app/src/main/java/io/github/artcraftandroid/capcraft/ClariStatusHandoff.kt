@@ -1,40 +1,28 @@
 package io.github.artcraftandroid.capcraft
 
 import android.content.Intent
+import androidx.compose.runtime.Composable
+import io.github.artcraftandroid.capcraft.core.MobileSession
 
-/**
- * The ClariStatus handoff: when the host launches [MainActivity] for a result with
- * [EXTRA_HANDOFF] set, a finished video export is not published to MediaStore; instead the
- * exported file's path is returned to the caller as [EXTRA_EXPORT_PATH] with RESULT_OK and
- * the editor activity finishes. The file stays in the app cache (`cache/exports/`), so the
- * caller should copy it promptly. Export settings are preset to a 1440 short side at
- * 50 Mbps (see EditorScreen); the user can still change them in the export sheet.
- */
+/** Direct posting consumes the live session. The Saved page can separately
+ * return a published export to the host through the activity result. */
 object ClariStatusHandoff {
     const val EXTRA_HANDOFF = "claristatus_handoff"
     const val EXTRA_EXPORT_PATH = "claristatus_export_path"
     const val EXTRA_AUTO_CONVERT = "claristatus_auto_convert"
 
-    /** Whether the current editor launch asked for the handoff. */
     @Volatile
     var enabled: Boolean = false
         private set
 
-    /**
-     * Destination chosen for the next export: true = Post HD (export
-     * intermediate, hand straight to ClariStatus conversion/post, no
-     * Saved page); false = Export (publish to device, Saved page,
-     * optional Post to WhatsApp from the saved file). Reset by deliver.
-     */
-    @Volatile
-    var postHd: Boolean = false
+    // Installed by the host without capturing an Activity or a project.
+    var directPost: (@Composable (MobileSession, () -> Unit) -> Unit)? = null
 
     /**
      * Set by [MainActivity]; invoked once with the exported file's path
      * and whether ClariStatus should auto-start conversion on receipt
      * (Saved page "Post to WhatsApp": already edited, so no basic-edit
-     * landing). Post HD passes false for now; its landing is unchanged
-     * until the direct-encoder route is decided.
+     * landing). Direct Post HD consumes the session separately.
      */
     @Volatile
     var onExported: ((String, Boolean) -> Unit)? = null
@@ -48,7 +36,6 @@ object ClariStatusHandoff {
         val callback = onExported
         onExported = null
         enabled = false
-        postHd = false
         callback?.invoke(path, autoConvert)
     }
 }

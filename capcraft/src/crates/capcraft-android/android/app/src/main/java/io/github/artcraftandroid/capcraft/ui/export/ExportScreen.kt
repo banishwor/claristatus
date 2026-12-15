@@ -128,7 +128,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
         }
         val s = vm.session ?: return@LaunchedEffect
         val t = vm.timeline ?: return@LaunchedEffect
-        if (vm.exportPhoto && !ClariStatusHandoff.postHd) {
+        if (vm.exportPhoto) {
             // a photo: the frame under the playhead at the chosen size, saved straight to Pictures
             val size = exportSize(t.width, t.height, exportResolutionOf(vm).toUInt())
             val at = vm.playhead.coerceIn(0, (t.durationUs - 1).coerceAtLeast(0))
@@ -151,7 +151,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
         val res = exportResolutionOf(vm)
         val size = exportSize(t.width, t.height, res.toUInt())
         val kbps = exportKbps(vm, size[0].toInt(), size[1].toInt())
-        val gif = vm.exportGif && !ClariStatusHandoff.postHd
+        val gif = vm.exportGif
         val name = "CapCraft_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + if (gif) ".gif" else ".mp4"
         val out = withContext(Threads.commands) { exportPath(name) }
         val appContext = context.applicationContext
@@ -163,14 +163,6 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
 
             override fun onDone(path: String) {
                 android.util.Log.i("CapCraft", "export attempt $attempt succeeded autoRetried=$autoRetried")
-                if (ClariStatusHandoff.enabled && ClariStatusHandoff.postHd) {
-                    // Post HD: keep the exported file where the engine wrote it (cache/exports)
-                    // and return its path to the caller instead of publishing to MediaStore,
-                    // which would copy it out and delete the cache file.
-                    ExportService.finish(appContext, null)
-                    ClariStatusHandoff.deliver(path)
-                    return
-                }
                 scope.launch {
                     val uri = withContext(Dispatchers.IO) { if (gif) publishGif(appContext, File(path)) else publish(appContext, File(path)) }
                     if (uri != null) {

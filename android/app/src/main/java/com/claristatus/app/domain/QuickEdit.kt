@@ -57,3 +57,15 @@ internal class PickGeneration {
     fun advance(): Long = ++value
     fun current(token: Long) = token == value
 }
+
+internal data class TitlePlacement(val x: Double, val y: Double, val scale: Double)
+
+internal fun safeTitle(edit: QuickEdit, width: Double, height: Double, cx: Double, cy: Double): TitlePlacement {
+    require(width > 0 && height > 0)
+    val scale = minOf(1.0, .94 / width, .64 / height)
+    fun offset(position: Float, center: Double, extent: Double, limit: Double): Double {
+        val room = (limit - extent * scale / 2).coerceAtLeast(0.0)
+        return position.toDouble().coerceIn(-room, room) - (center - .5) * scale
+    }
+    return TitlePlacement(offset(edit.x, cx, width, .47), offset(edit.y, cy, height, .32), scale)
+}

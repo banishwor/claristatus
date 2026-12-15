@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.domain.*
 import com.claristatus.app.ui.QuickPick
+import io.github.artcraftandroid.capcraft.ui.Palette
 import io.github.artcraftandroid.capcraft.core.Motion
 import io.github.artcraftandroid.capcraft.core.isPlaying
 import io.github.artcraftandroid.capcraft.core.pause
@@ -30,7 +31,7 @@ import io.github.artcraftandroid.capcraft.engine.toBitmap
 import kotlinx.coroutines.*
 
 private val green = Color(0xff00d47d)
-internal val aqua = Color(0xff00d5ed)
+internal val aqua = Palette.Accent
 
 @Composable
 internal fun QuickPostScreen(
@@ -45,9 +46,13 @@ internal fun QuickPostScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var guides by remember { mutableStateOf(true) }
     val split = if (fhd) 30_000L else 60_000L
-    val preset = pick.quality.applyTo(TargetConfigResolver.resolvePreset(split, if (e.changed) null else pick.meta))
+    val preset = pick.quality.applyTo(TargetConfigResolver.resolvePreset(split))
     val valid = e.frames <= 7200L
-    val count = if (valid) statusRanges(e.frames, split).size else 0
+    val count = when {
+        !valid -> 0
+        e.changed -> statusRanges(e.frames, split).size
+        else -> VideoSplitter.calculateSplitsForRange(TrimRange(0L, e.sourceMs), split).size
+    }
     val mb = (preset.effectiveBitrateBps + 128_000.0) * e.durationUs / 8e12
     fun back() {
         when {
@@ -57,7 +62,7 @@ internal fun QuickPostScreen(
         }
     }
     BackHandler(enabled = dark || e.changed) { back() }
-    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = aqua, surface = Color(0xff141414))
+    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = aqua, surface = Palette.EditorTop)
         else lightColorScheme(primary = Color(0xff006b49), surface = Color.White)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp),
@@ -66,7 +71,15 @@ internal fun QuickPostScreen(
                     IconButton(onClick = { back() }) { Icon(Icons.Default.ArrowBack, "Back") }
                     Text(if (dark) "Basic edit" else "Quick Post", Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium)
-                    if (dark) TextButton(onClick = { pick.editing = false }) { Text("Done") }
+                    if (dark) {
+                        IconButton(onClick = { pick.step(true) }, enabled = pick.canUndo) {
+                            Icon(Icons.Default.Undo, "Undo")
+                        }
+                        IconButton(onClick = { pick.step(false) }, enabled = pick.canRedo) {
+                            Icon(Icons.Default.Redo, "Redo")
+                        }
+                        TextButton(onClick = { pick.editing = false }) { Text("Done") }
+                    }
                     else TextButton(onClick = onChange) { Text("Change") }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -117,7 +130,7 @@ internal fun QuickPostScreen(
                         }
                     }
                     QuickQuality.entries.forEach { option ->
-                        val spec = option.applyTo(TargetConfigResolver.resolvePreset(split, if (e.changed) null else pick.meta))
+                        val spec = option.applyTo(TargetConfigResolver.resolvePreset(split))
                         Row(Modifier.fillMaxWidth().clickable { pick.quality = option }.heightIn(min = 52.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(option == pick.quality, onClick = null)
@@ -132,7 +145,7 @@ internal fun QuickPostScreen(
         if (discard) AlertDialog(onDismissRequest = { discard = false },
             title = { Text("Discard all edits?") }, text = { Text("Your original video will stay unchanged.") },
             confirmButton = { TextButton(onClick = {
-                pick.edit = QuickEdit(e.sourceMs)
+                pick.discard()
                 discard = false
             }) { Text("Discard edits") } },
             dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep edits") } })
@@ -147,8 +160,8 @@ private fun QuickMonitor(pick: QuickPick, textTool: Boolean, guides: Boolean) {
     val edit = pick.edit
     var image by remember { mutableStateOf<Bitmap?>(null) }
     var at by remember { mutableLongStateOf(0L) }
-    var playing by remember(edit) { mutableStateOf(false) }
-    var failed by remember(edit) { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     var resumed by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
@@ -157,6 +170,8 @@ private fun QuickMonitor(pick: QuickPick, textTool: Boolean, guides: Boolean) {
     }
     LaunchedEffect(edit, resumed, retry) {
         if (!resumed) return@LaunchedEffect
+        failed = false
+        playing = false
         delay(120)
         try {
             pick.timeline.use(edit) { session ->
@@ -170,8 +185,11 @@ private fun QuickMonitor(pick: QuickPick, textTool: Boolean, guides: Boolean) {
                         withContext(Threads.commands) { if (running) play(at) else pause() }
                     }
                     if (running) {
-                        at = positionUs().coerceIn(0L, edit.durationUs - 1)
-                        if (!isPlaying() || at >= edit.durationUs - 1) playing = false
+                        val (now, audible) = withContext(Threads.commands) { positionUs() to isPlaying() }
+                        if (playing) {
+                            at = now.coerceIn(0L, edit.durationUs - 1)
+                            if (!audible || at >= edit.durationUs - 1) playing = false
+                        }
                     }
                     if (at != last) {
                         last = at

@@ -6,8 +6,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import io.github.artcraftandroid.capcraft.ui.LucideIcons
+import io.github.artcraftandroid.capcraft.ui.Palette
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,11 +26,11 @@ import kotlin.math.roundToLong
 
 @Composable
 internal fun QuickDock(pick: QuickPick) {
-    val tools = listOf("Trim" to Icons.Default.ContentCut, "Text" to Icons.Default.Title,
-        "Filter" to Icons.Default.FilterVintage, "Speed" to Icons.Default.Speed, "Music" to Icons.Default.MusicNote)
-    Row(Modifier.fillMaxWidth()) {
+    val tools = listOf("Trim" to LucideIcons.Scissors, "Text" to LucideIcons.Type,
+        "Filter" to LucideIcons.Blend, "Speed" to LucideIcons.Gauge, "Music" to LucideIcons.Music2)
+    Row(Modifier.fillMaxWidth().background(Palette.Chrome)) {
         tools.forEachIndexed { index, (title, icon) ->
-            val tint = if (pick.tool == index) aqua else Color.White
+            val tint = if (pick.tool == index) aqua else Palette.DockText
             Column(Modifier.weight(1f).heightIn(min = 56.dp).clickable { pick.tool = index }.padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(icon, null, tint = tint)
@@ -46,7 +46,7 @@ internal fun QuickControls(pick: QuickPick, guides: Boolean, toggleGuides: () ->
     val music = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && pick.active) pick.edit = pick.edit.copy(music = uri.toString())
     }
-    Column(Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxWidth().background(Palette.Timeline).heightIn(max = 190.dp).verticalScroll(key(pick.tool) { rememberScrollState() }).padding(horizontal = 6.dp)) {
         when (pick.tool) {
             0 -> TrimControls(pick)
             1 -> {
@@ -90,7 +90,7 @@ internal fun QuickControls(pick: QuickPick, guides: Boolean, toggleGuides: () ->
                         Text(if (e.music == null) "Choose music from phone" else "Change music")
                     }
                     if (e.music != null) IconButton(onClick = { pick.edit = e.copy(music = null) }) {
-                        Icon(Icons.Default.Delete, "Remove music")
+                        Icon(LucideIcons.Trash2, "Remove music")
                     }
                 }
                 Level("Video sound", e.videoVolume) { pick.edit = e.copy(videoVolume = it) }
@@ -142,10 +142,10 @@ private fun TrimControls(pick: QuickPick) {
                     else e.trim(e.start, e.end + delta)
             }
             val label = if (start) "In" else "Out"
-            IconButton(onClick = { nudge(-step) }) { Icon(Icons.Default.Remove, "$label earlier") }
+            IconButton(onClick = { nudge(-step) }) { Icon(LucideIcons.Minus, "$label earlier") }
             Text("%s %.3f s".format(label, (if (start) e.start else e.end) / 1000.0),
                 style = MaterialTheme.typography.labelSmall)
-            IconButton(onClick = { nudge(step) }) { Icon(Icons.Default.Add, "$label later") }
+            IconButton(onClick = { nudge(step) }) { Icon(LucideIcons.Plus, "$label later") }
         }
     }
     if (pick.meta.hasKnownDimensions) TextButton(onClick = { pick.edit = e.copy(crop = !e.crop) }) {

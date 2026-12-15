@@ -107,9 +107,12 @@ internal class QuickTimeline(private val context: Context, private val uri: Uri,
                 .put("fontWeight", 700).put("fontSize", e.size.toDouble())
                 .put("color", e.color).put("shadow", true)
             val title = addText(0L, length, style.toString())
+            // Use CapCraft's measured bounds, including the font's baseline offset.
+            val box = clipBoxes(0L).first { it.clipId == title.createdId }
+            val placement = safeTitle(e, box.width, box.height, box.cx, box.cy)
             command("setClipTransform", title.createdId) {
-                put("offsetX", e.x.toDouble()); put("offsetY", e.y.toDouble())
-                put("scale", 1); put("rotation", 0)
+                put("offsetX", placement.x); put("offsetY", placement.y)
+                put("scale", placement.scale); put("rotation", 0)
             }
         }
         sound?.let {

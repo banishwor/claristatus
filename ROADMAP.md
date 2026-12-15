@@ -2,7 +2,7 @@
 
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >
-> Last updated: 2026-12-15 · Latest release: r15 · Main before this PR: `c62f6ab`
+> Last updated: 2026-12-15 · Latest release: r16 · Main: `1931620` + version bump
 
 ## What ClariStatus is
 

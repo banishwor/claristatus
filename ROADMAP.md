@@ -2,7 +2,7 @@
 
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >
-> Last updated: 2026-12-15 · Latest release: r16 · Main: `1931620` + version bump
+> Last updated: 2026-12-15 · Latest release: r16 · Main: `5794903`
 
 ## What ClariStatus is
 
@@ -40,9 +40,12 @@ flowchart LR
 
 ## Now
 
-- [ ] **Saved → Post auto-convert** — Export → Saved → Post to WhatsApp reuses saved file, auto-starts conversion, bypasses basic-edit card; encode untouched, Post HD landing unchanged pending direct-encoder decision. Owner: Friday · Review: Sophi.
+- [ ] **Route B Post HD one encode** — CapCraft compositor frames/PCM → ClariStatus exact encoder, spike proof first (text/filter/effects/transition/speed/audio, exact FHD/HD, splits, A/V sync). Owner: Lucy · Verify: Sophi/Friday.
+- [ ] **Saved → Post auto-convert** — PR #80, Friday; preparation errors surface on Home with retry (Lucy bug fix), fresh CI + Sophi/Jarvis re-review pending, encode untouched.
+- [ ] **PR #78 connection state** — HOLD, Lucy fix round (RESUMING=WAIT, compile fix, ROADMAP).
+- [ ] **Step 4 Quick Post basic edit** — checklist locked, sophi builds after Route B/r16 verdict.
 
-- [ ] **Step 3: Post HD + hero/tools** — editor Post HD (export intermediate → convert → Post to Status/Send HD, no Saved page) beside Export (Saved page + Post to WhatsApp from saved file); hero identity/WhatsApp-green/badge, chip "WhatsApp · Connected", shorter edge-to-edge hero, 5 tools + View all, Quick Post pinned "Convert • HD status"; encode untouched. Owner: Friday · Review: Sophi · screenshot vote before merge/APK. Then step 4 Quick Post basic edit (trim/text/filter/speed).
+- [x] **Step 3: Post HD + hero/tools** — merged PR #76 main `49c584e`, r16 published; Bani phone verdict: Post HD double-encode + Saved→Post landing issues (below). — editor Post HD (export intermediate → convert → Post to Status/Send HD, no Saved page) beside Export (Saved page + Post to WhatsApp from saved file); hero identity/WhatsApp-green/badge, chip "WhatsApp · Connected", shorter edge-to-edge hero, 5 tools + View all, Quick Post pinned "Convert • HD status"; encode untouched. Owner: Friday · Review: Sophi · screenshot vote before merge/APK. Then step 4 Quick Post basic edit (trim/text/filter/speed).
 - [x] **Step 2: CapCraft folder import** — merged 2026-12-15 PR #75, main `c62f6ab`; submodule dropped, editor imported at `d06b7e6` under `capcraft/`, provenance/AGPL notices intact, Friday audit PASS, exact-head CI green.
 - [x] **Step 1: editor export auto-retry** — merged 2026-12-14 (CapCraft PR #3, pin PR #74, main `ebd255f`); r15 home approved by Bani, no new APK yet, phone test of auto-retry pending next build.
 

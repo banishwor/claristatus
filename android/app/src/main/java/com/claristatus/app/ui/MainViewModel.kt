@@ -215,6 +215,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val homeErrorRetryable: StateFlow<Boolean> = _homeErrorRetryable.asStateFlow()
     private var lastCapCraftExport: Pair<String, Boolean>? = null
 
+    // Race guard (Lucy, PR #80 follow-up): Saved -> Post preparation
+    // copies + reads clip A asynchronously. Without a busy state a
+    // Quick Post pick of clip B in that window could be overwritten
+    // when A lands and auto-converts. Preparing is set synchronously
+    // before the copy, picks/re-entry are blocked while it is set,
+    // and a generation token discards any stale completion (cancel).
+    private val _isPreparingCapCraftExport = MutableStateFlow(false)
+    val isPreparingCapCraftExport: StateFlow<Boolean> =
+        _isPreparingCapCraftExport.asStateFlow()
+    private var selectionGeneration = 0
+    private var preparingGeneration = 0
+    private var prepareJob: Job? = null
+
+    fun cancelCapCraftPreparation() {
+        if (!_isPreparingCapCraftExport.value) return
+        selectionGeneration++
+        preparingGeneration = selectionGeneration
+        _isPreparingCapCraftExport.value = false
+        prepareJob?.cancel()
+        prepareJob = null
+    }
+
     private fun showHomeError(message: String, retryable: Boolean) {
         _editError.value = message
         _homeError.value = message
@@ -246,6 +268,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var thumbnailJob: Job? = null
 
     fun onVideoPicked(uri: Uri) {
+        // Blocked while Saved -> Post is preparing: the preparing
+        // clip must not be overwritten, nor overwrite this pick.
+        if (_isPreparingCapCraftExport.value) return
+        val generation = ++selectionGeneration
         clearEditState()
         viewModelScope.launch {
             _isLoadingMetadata.value = true
@@ -256,9 +282,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = try {
                 metadataExtractor.extract(uri)
             } finally {
-                _isLoadingMetadata.value = false
+                if (generation == selectionGeneration) _isLoadingMetadata.value = false
             }
 
+            if (generation != selectionGeneration) return@launch
             result.onFailure { error ->
                 android.util.Log.w("ClariStatus", "Metadata extraction failed for picked video", error)
                 _metadataError.value = "This video couldn't be read. It may be damaged or in a format ClariStatus doesn't support. Please choose another video."
@@ -545,6 +572,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * side / 50 Mbps; the final exact-spec encode happens here.
      */
     fun onCapCraftExported(exportedPath: String, autoConvert: Boolean = false) {
+        if (_isPreparingCapCraftExport.value) return
         lastCapCraftExport = exportedPath to autoConvert
         if (batchActive) {
             showHomeError("Conversion is in progress. Wait for it to finish, then tap Retry.", retryable = true)
@@ -552,7 +580,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         // No selection is the home-editor case (approved UI spec):
         // the export itself becomes the selection for conversion.
-        viewModelScope.launch {
+        val generation = ++selectionGeneration
+        preparingGeneration = generation
+        _isPreparingCapCraftExport.value = true
+        prepareJob = viewModelScope.launch {
+          try {
             val app = getApplication<Application>()
             val outputFile = File(
                 app.cacheDir,
@@ -577,6 +609,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     check(outputFile.length() > 0L) { "exported file empty" }
                 }
             }
+            if (generation != selectionGeneration) {
+                outputFile.delete()
+                return@launch
+            }
             if (copied.isFailure) {
                 outputFile.delete()
                 showHomeError(
@@ -586,6 +622,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             metadataExtractor.extract(Uri.fromFile(outputFile)).onSuccess { meta ->
+                if (generation != selectionGeneration) {
+                    outputFile.delete()
+                    return@onSuccess
+                }
                 if (!VideoSplitter.isDurationSupported(meta.durationMs)) {
                     outputFile.delete()
                     showHomeError(
@@ -645,6 +685,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "CapCraft edit applied: intermediate ${meta.displayWidth}x${meta.displayHeight}, ${meta.durationMs}ms"
                 )
             }.onFailure { error ->
+                if (generation != selectionGeneration) { outputFile.delete(); return@onFailure }
                 android.util.Log.w("ClariStatus", "CapCraft intermediate unreadable", error)
                 outputFile.delete()
                 showHomeError(
@@ -652,6 +693,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     retryable = true
                 )
             }
+          } finally {
+            if (preparingGeneration == generation) {
+                _isPreparingCapCraftExport.value = false
+                prepareJob = null
+            }
+          }
         }
     }
 

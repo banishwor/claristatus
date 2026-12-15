@@ -37,10 +37,18 @@ private class Consumer(val stream: StatusStream, val skip: PartSkip) : StatusCon
 
 internal suspend fun prepareStatus(
     context: Context, session: MobileSession, fhd: Boolean, progress: (Float) -> Unit,
-    retrying: (Int?) -> Unit = {}
+    retrying: (Int?) -> Unit = {},
+    // TEST ONLY (ladder-up, Bani-approved 2026-12-15): override FHD target,
+    // cap = target + 0.3 Mbps. Null = shipped preset, unchanged. Remove
+    // after ladder results; never merge a spec change on this alone.
+    testTargetBps: Int? = null
 ): List<PreparedStatus> {
     val splitMs = if (fhd) 30_000L else 60_000L
-    val base = TargetConfigResolver.resolvePreset(durationMs = splitMs)
+    val resolved = TargetConfigResolver.resolvePreset(durationMs = splitMs)
+    val base = if (fhd && testTargetBps != null) resolved.copy(
+        targetBitrateBps = testTargetBps,
+        maxBitrateBps = testTargetBps + 300_000
+    ) else resolved
     var ranges: List<StatusRange>? = null
     var retryPart: Int? = null
     // Raw timeline frames can make VBR overshoot the mean cap even at the

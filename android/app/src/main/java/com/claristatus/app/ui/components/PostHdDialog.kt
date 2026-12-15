@@ -1,5 +1,6 @@
 package com.claristatus.app.ui.components
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,14 +33,16 @@ internal fun PostHdDialog(session: MobileSession, close: () -> Unit) {
         return
     }
 
-    fun prepare(fhd: Boolean) {
+    fun prepare(fhd: Boolean, testTargetBps: Int? = null) {
         if (job != null) return
         progress = 0f
         retryPart = null
         error = null
         job = scope.launch {
             try {
-                result = prepareStatus(context, session, fhd, { progress = it }) { retryPart = it }
+                result = prepareStatus(
+                    context, session, fhd, { progress = it }, { retryPart = it }, testTargetBps
+                )
             } catch (_: TimeoutCancellationException) {
                 error = "Preparation timed out. No video was posted."
             } catch (cancel: CancellationException) {
@@ -70,14 +73,22 @@ internal fun PostHdDialog(session: MobileSession, close: () -> Unit) {
                         ?: "Preparing Status · ${(progress * 100).toInt()}%"
                 )
                 error != null -> Text("Could not prepare Status. ${error.orEmpty()} Choose a preset to retry.")
-                else -> Text("Choose a quality. You can review before sending.")
+                else -> Text("Choose a quality. You can review before sending. Test rungs are ladder-up only.")
             }
         },
         confirmButton = {
             if (job == null) {
-                Row {
-                    TextButton(onClick = { prepare(false) }) { Text("HD · 60s") }
-                    Button(onClick = { prepare(true) }) { Text("FHD · 30s") }
+                Column {
+                    Row {
+                        TextButton(onClick = { prepare(false) }) { Text("HD · 60s") }
+                        Button(onClick = { prepare(true) }) { Text("FHD · 30s") }
+                    }
+                    // TEST ONLY ladder-up rungs (Bani-approved 2026-12-15).
+                    Row {
+                        TextButton(onClick = { prepare(true, 4_500_000) }) { Text("Test 4.5") }
+                        TextButton(onClick = { prepare(true, 5_500_000) }) { Text("Test 5.5") }
+                        TextButton(onClick = { prepare(true, 7_000_000) }) { Text("Test 7") }
+                    }
                 }
             }
         },

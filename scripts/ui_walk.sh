@@ -332,6 +332,24 @@ fi
 adb shell input swipe 360 480 360 880 300
 sleep 2
 
+# ---- View all tools sheet (5 main + View all, no cut-off row) ----
+if tap_text "View all"; then
+  sleep 2; shot 01c_all_tools; dumpwin 01c_all_tools
+  if grep -q "All tools" emulator_dumps/01c_all_tools.xml && grep -q "Audio tools" emulator_dumps/01c_all_tools.xml; then
+    log "VIEW_ALL_TOOLS=1"
+  else
+    log "VIEW_ALL_TOOLS=0"
+  fi
+  back; sleep 2
+else
+  log "VIEW_ALL_TOOLS=0 (tile not tappable)"
+fi
+# Hero exacts on home dump
+for label in "1080p" "Edit before you post" "Convert"; do
+  grep -q "$label" emulator_dumps/01_picker.xml && log "HOME_LABEL $label=1" || log "HOME_LABEL $label=0"
+done
+grep -q "Ready when you are" emulator_dumps/01_picker.xml && log "HOME_READY_TEXT=1" || log "HOME_READY_TEXT=0"
+
 # ---- System photo picker (reachable without any media) ----
 tap_quick_post
 sleep 3

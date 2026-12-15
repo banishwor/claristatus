@@ -358,12 +358,22 @@ private fun HomeHeader(phase: String, onStatusTap: () -> Unit) {
                 "ClariStatus", color = Color.White, fontWeight = FontWeight.Bold,
                 fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            if (showTagline) {
-                Text(
-                    "Clear status, full quality",
-                    color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (showTagline) {
+                    Text(
+                        "Clear status, full quality",
+                        color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Surface(color = Color(0xFF25D366), shape = RoundedCornerShape(10.dp)) {
+                    Text(
+                        "1080p • Full quality", color = Color.White,
+                        fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
         }
         WhatsAppStatus(phase = phase, onClick = onStatusTap)
@@ -373,10 +383,10 @@ private fun HomeHeader(phase: String, onStatusTap: () -> Unit) {
 @Composable
 private fun WhatsAppStatus(phase: String, onClick: () -> Unit) {
     val (label, fullLabel, dot) = when (phase) {
-        "connected" -> Triple("Connected", "WhatsApp connected", Color(0xFF00E676))
-        "checking" -> Triple("Checking…", "Checking connection", Color(0xFFFFC107))
+        "connected" -> Triple("WhatsApp · Connected", "WhatsApp connected", Color(0xFF25D366))
+        "checking" -> Triple("WhatsApp · Checking…", "Checking connection", Color(0xFFFFC107))
         "pair-code-pending" -> Triple("Pairing…", "Pairing code waiting", Color(0xFFFFC107))
-        "starting", "disconnected" -> Triple("Resuming…", "WhatsApp resuming", Color(0xFFFFC107))
+        "starting", "disconnected" -> Triple("WhatsApp · Resuming…", "WhatsApp resuming", Color(0xFFFFC107))
         else -> Triple("Link WhatsApp", "Link WhatsApp", Color(0xFFFFB300))
     }
     Surface(
@@ -437,9 +447,10 @@ private fun QuickPostButton(
                     fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
-            if (needsLink && !isLoadingMetadata) {
+            if (!isLoadingMetadata) {
                 Text(
-                    "Link WhatsApp first", color = Color(0xFFFFE082),
+                    if (needsLink) "Link WhatsApp first" else "Convert • HD status",
+                    color = if (needsLink) Color(0xFFFFE082) else Color.White.copy(alpha = 0.92f),
                     fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
                 )
             }

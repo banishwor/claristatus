@@ -71,7 +71,7 @@ fun exportKbps(vm: EditorViewModel, width: Int, height: Int): Int =
  * resolution, frame rate and bitrate on stepped sliders, and the size the file will come to.
  */
 @Composable
-fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit) {
+fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit, onPostHd: () -> Unit = {}) {
     val t = vm.timeline ?: return
     BackHandler { vm.exportSheet = false }
     Box(
@@ -105,13 +105,23 @@ fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit) {
                 }
                 Spacer(Modifier.width(9.dp))
                 Box(
-                    Modifier.height(32.dp).width(65.dp).clip(RoundedCornerShape(6.dp)).background(Palette.Accent)
+                    Modifier.height(32.dp).width(65.dp).clip(RoundedCornerShape(6.dp)).background(Palette.Chip)
                         .clickable { vm.exportSheet = false; onExport() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Export", style = Type.BodyStrong.copy(color = Palette.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Medium))
+                    Text("Export", style = Type.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium))
                 }
-                Spacer(Modifier.width(16.dp))
+                if (io.github.artcraftandroid.capcraft.ClariStatusHandoff.enabled) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier.height(32.dp).width(78.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF25D366))
+                            .clickable { vm.exportSheet = false; onPostHd() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Post HD", style = Type.BodyStrong.copy(color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold))
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
             }
             if (vm.exportGif) {
                 val size = GIF_SIZES.indexOf(vm.gifSize).coerceAtLeast(0)

@@ -126,7 +126,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
         }
         val s = vm.session ?: return@LaunchedEffect
         val t = vm.timeline ?: return@LaunchedEffect
-        if (vm.exportPhoto && !ClariStatusHandoff.enabled) {
+        if (vm.exportPhoto && !ClariStatusHandoff.postHd) {
             // a photo: the frame under the playhead at the chosen size, saved straight to Pictures
             val size = exportSize(t.width, t.height, exportResolutionOf(vm).toUInt())
             val at = vm.playhead.coerceIn(0, (t.durationUs - 1).coerceAtLeast(0))
@@ -149,7 +149,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
         val res = exportResolutionOf(vm)
         val size = exportSize(t.width, t.height, res.toUInt())
         val kbps = exportKbps(vm, size[0].toInt(), size[1].toInt())
-        val gif = vm.exportGif && !ClariStatusHandoff.enabled
+        val gif = vm.exportGif && !ClariStatusHandoff.postHd
         val name = "CapCraft_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + if (gif) ".gif" else ".mp4"
         val out = withContext(Threads.commands) { exportPath(name) }
         val appContext = context.applicationContext
@@ -161,8 +161,8 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
 
             override fun onDone(path: String) {
                 android.util.Log.i("CapCraft", "export attempt $attempt succeeded autoRetried=$autoRetried")
-                if (ClariStatusHandoff.enabled) {
-                    // Handoff: keep the exported file where the engine wrote it (cache/exports)
+                if (ClariStatusHandoff.enabled && ClariStatusHandoff.postHd) {
+                    // Post HD: keep the exported file where the engine wrote it (cache/exports)
                     // and return its path to the caller instead of publishing to MediaStore,
                     // which would copy it out and delete the cache file.
                     ExportService.finish(appContext, null)
@@ -325,6 +325,15 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
                         Glyph(LucideIcons.CircleCheck, Palette.Accent, size = 20.dp)
                         Spacer(Modifier.width(6.dp))
                         Text(if (vm.exportGif || vm.exportPhoto) "Saved to Pictures" else "Saved to your device", style = Type.BodyStrong.copy(fontSize = 16.sp))
+                    }
+                    if (ClariStatusHandoff.enabled && !vm.exportGif && !vm.exportPhoto && st.uri != null) {
+                        Spacer(Modifier.height(22.dp))
+                        Box(
+                            Modifier.padding(horizontal = 24.dp).fillMaxWidth().height(48.dp)
+                                .clip(RoundedCornerShape(10.dp)).background(Color(0xFF25D366))
+                                .clickable { ClariStatusHandoff.deliver(st.uri.toString()) },
+                            contentAlignment = Alignment.Center,
+                        ) { Text("Post to WhatsApp", style = Type.BodyStrong.copy(color = Color.White, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)) }
                     }
                     Spacer(Modifier.height(26.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {

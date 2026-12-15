@@ -20,9 +20,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -65,6 +68,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -168,6 +172,18 @@ private val Home: HomeColors
 @ReadOnlyComposable
 private fun ink(size: Float, weight: FontWeight = FontWeight.Normal, color: Color = Home.Ink) =
     TextStyle(color = color, fontSize = size.sp, fontWeight = weight)
+
+/**
+ * Home labels capped near their normal-scale effective size at large
+ * font scales: at 1.3 the uncapped tool labels pushed the second
+ * tools row under the pinned Quick Post (run 49459994554), and the
+ * labels must stay on their tiles, tappable, rather than clip.
+ */
+@Composable
+private fun cappedSp(base: Float): Float {
+    val fontScale = LocalDensity.current.fontScale
+    return if (fontScale <= 1.15f) base else base / fontScale
+}
 
 /** A new project's title: the date and a count for the day, as phone editors name new drafts ("1016-02"). */
 private fun newProjectName(existing: List<ProjectSummary>): String {
@@ -564,6 +580,8 @@ private fun EditTab(
     conversionTiles: @Composable () -> Unit = {},
     hasConversions: Boolean = false,
 ) {
+    var showAllTools by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth()) {
             HeroArt(Modifier.matchParentSize())
@@ -574,35 +592,29 @@ private fun EditTab(
                 // Kept tight so the first tools row (icon + label) fits
                 // above the pinned host action at rest on a 640dp-tall
                 // screen; 72dp sliced the labels at the scroll fold.
-                Spacer(Modifier.height(40.dp))
-                Column(Modifier.padding(horizontal = 16.dp).clickable(onClick = onNewVideo)) {
-                    Text("Ready when you are", style = ink(14f, color = Color.White.copy(alpha = 0.92f)))
-                    Spacer(Modifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Edit before you post", style = ink(21f, FontWeight.Bold, Color.White))
-                        Spacer(Modifier.width(6.dp))
-                        Box(Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = 0.3f)), contentAlignment = Alignment.Center) {
-                            Glyph(LucideIcons.ChevronRight, Color.White, size = 14.dp)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth().height(104.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CreateCard("New video", Modifier.weight(1.7f), onNewVideo) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Edit before you post",
+                    style = ink(cappedSp(20f), FontWeight.Bold, Color.White),
+                    modifier = Modifier.padding(horizontal = 16.dp).clickable(onClick = onNewVideo),
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CreateCard("New video", Modifier.weight(1.7f), onNewVideo, subtitle = "Advance edit") {
                         Glyph(LucideIcons.Plus, Home.OnInk, size = 18.dp)
                     }
                     CreateCard("Edit photo", Modifier.weight(1f), onCaptions) {
                         Glyph(LucideIcons.Image, Home.OnInk, size = 16.dp)
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
             }
         }
         if (projects.isNotEmpty() || hasConversions) {
             Text(
                 "Recent projects",
-                style = ink(15f, FontWeight.Bold),
-                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+                style = ink(cappedSp(15f), FontWeight.Bold),
+                modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
             )
             // Conversions (host tiles, Posted + Repost) live inside the
             // same Recent projects strip as editor projects: one section.
@@ -615,7 +627,7 @@ private fun EditTab(
                 conversionTiles()
                 projects.take(12).forEach { p -> StripTile(p) { onOpen(p) } }
                 Box(
-                    Modifier.size(46.dp, 70.dp)
+                    Modifier.size(46.dp, 64.dp)
                         .clip(RoundedCornerShape(6.dp)).background(Home.More).clickable(onClick = onAllProjects),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -625,7 +637,7 @@ private fun EditTab(
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
         }
         // Tools in grey boxes, as the target home draws them (deliberate
         // deviation from the bare-icon grid; screenshot vote judges it).
@@ -633,26 +645,92 @@ private fun EditTab(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SHORTCUTS.chunked(3).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 5 main tools + View all: no cut-off row, no home
+            // scroll needed for tools; full grid opens as a sheet.
+            val homeTools: List<Shortcut?> = SHORTCUTS.take(5) + listOf(null)
+            homeTools.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { s ->
+                        if (s == null) {
+                            Column(
+                                Modifier.weight(1f).fillMaxHeight().heightIn(min = 66.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(Home.Tile).clickable { showAllTools = true }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Glyph(LucideIcons.Grid3x3, Home.Ink, size = 22.dp)
+                                Spacer(Modifier.height(4.dp))
+                                Text("View all", style = ink(cappedSp(12.5f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        } else {
                         Column(
-                            Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(12.dp))
+                            Modifier.weight(1f).fillMaxHeight().heightIn(min = 66.dp).clip(RoundedCornerShape(12.dp))
                                 .background(Home.Tile).clickable { onShortcut(s) }
-                                .padding(horizontal = 4.dp, vertical = 14.dp),
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Glyph(s.icon, Home.Ink, size = 26.dp)
-                            Spacer(Modifier.height(10.dp))
-                            Text(s.label, style = ink(13f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Glyph(s.icon, Home.Ink, size = 22.dp)
+                            Spacer(Modifier.height(4.dp))
+                            Text(s.label, style = ink(cappedSp(12.5f)).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
                         }
                     }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
         Spacer(Modifier.height(16.dp))
+    }
+    if (showAllTools) {
+        AllToolsSheet(onClose = { showAllTools = false }) { s ->
+            showAllTools = false
+            onShortcut(s)
+        }
+    }
+    }
+}
+
+/** Full tools grid opened by View all; same shortcuts, same routes. */
+@Composable
+private fun AllToolsSheet(onClose: () -> Unit, onTool: (Shortcut) -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onClose)
+    Box(
+        Modifier.fillMaxSize().background(Home.Background)
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {},
+    ) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("All tools", style = ink(20f, FontWeight.Bold), modifier = Modifier.weight(1f))
+                Box(Modifier.size(44.dp).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+                    Glyph(LucideIcons.X, Home.Ink, size = 22.dp, description = "Close")
+                }
+            }
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SHORTCUTS.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { s ->
+                            Column(
+                                Modifier.weight(1f).fillMaxHeight().heightIn(min = 66.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(Home.Tile).clickable { onTool(s) }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Glyph(s.icon, Home.Ink, size = 22.dp)
+                                Spacer(Modifier.height(4.dp))
+                                Text(s.label, style = ink(cappedSp(12.5f)).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
     }
 }
 
@@ -718,7 +796,14 @@ private fun HeroArt(modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        drawRect(Brush.linearGradient(listOf(Color(0xFF27B9D9), Color(0xFF5C9CF0), Color(0xFF8B7CF2)), Offset.Zero, Offset(w, h * 0.8f)))
+        drawRect(Brush.linearGradient(listOf(Color(0xFF0E7C86), Color(0xFF27B9D9), Color(0xFF5C9CF0), Color(0xFF8B7CF2)), Offset.Zero, Offset(w, h * 0.85f)))
+        // ClariStatus identity: WhatsApp-green status rings around
+        // story frames, top-right, behind the Connected chip.
+        val ringC = Offset(w * 0.62f, h * 0.34f)
+        drawCircle(Color(0xFF25D366).copy(alpha = 0.75f), w * 0.085f, ringC, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.012f))
+        drawCircle(Color.White.copy(alpha = 0.45f), w * 0.062f, ringC, style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.006f))
+        drawRoundRect(Color.White.copy(alpha = 0.28f), Offset(ringC.x - w * 0.032f, ringC.y - w * 0.057f), Size(w * 0.064f, w * 0.114f), CornerRadius(w * 0.012f))
+        drawCircle(Color(0xFF25D366).copy(alpha = 0.5f), w * 0.07f, Offset(w * 0.68f, h * 0.16f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.008f))
         drawCircle(Brush.radialGradient(listOf(Color(0x66FFFFFF), Color.Transparent), Offset(w * 0.85f, h * 0.12f), w * 0.5f), w * 0.5f, Offset(w * 0.85f, h * 0.12f))
         drawCircle(Brush.radialGradient(listOf(Color(0x40FFE4F2), Color.Transparent), Offset(w * 0.1f, h * 0.45f), w * 0.45f), w * 0.45f, Offset(w * 0.1f, h * 0.45f))
         // a strip of frames running up the picture
@@ -740,15 +825,18 @@ private fun HeroArt(modifier: Modifier) {
 
 /** A create card over the picture: a dark rounded square with the glyph, the label under it. */
 @Composable
-private fun CreateCard(label: String, modifier: Modifier, onClick: () -> Unit, glyph: @Composable () -> Unit) {
+private fun CreateCard(label: String, modifier: Modifier, onClick: () -> Unit, subtitle: String? = null, glyph: @Composable () -> Unit) {
     Column(
         modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Home.Card).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Home.Ink), contentAlignment = Alignment.Center) { glyph() }
-        Spacer(Modifier.height(10.dp))
-        Text(label, style = ink(15f, FontWeight.Medium), maxLines = 1)
+        Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(Home.Ink), contentAlignment = Alignment.Center) { glyph() }
+        Spacer(Modifier.height(5.dp))
+        Text(label, style = ink(cappedSp(15f), FontWeight.Medium), maxLines = 1)
+        if (subtitle != null) {
+            Text(subtitle, style = ink(cappedSp(12f), FontWeight.Normal, Home.Muted), maxLines = 1)
+        }
     }
 }
 
@@ -756,7 +844,7 @@ private fun CreateCard(label: String, modifier: Modifier, onClick: () -> Unit, g
 @Composable
 private fun StripTile(p: ProjectSummary, onClick: () -> Unit) {
     val cover = rememberCover(p)
-    Box(Modifier.size(70.dp).clip(RoundedCornerShape(6.dp)).background(Home.Tile).clickable(onClick = onClick)) {
+    Box(Modifier.size(64.dp).clip(RoundedCornerShape(6.dp)).background(Home.Tile).clickable(onClick = onClick)) {
         cover?.let { Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxWidth().height(28.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x99000000)))))
         Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 5.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

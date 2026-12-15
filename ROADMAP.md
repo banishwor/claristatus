@@ -2,7 +2,7 @@
 
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >
-> Last updated: 2026-12-15 · Latest release: r15 · Main before this PR: `ebd255f`
+> Last updated: 2026-12-15 · Latest release: r15 · Main before this PR: `c62f6ab`
 
 ## What ClariStatus is
 
@@ -40,7 +40,8 @@ flowchart LR
 
 ## Now
 
-- [ ] **Step 2: CapCraft folder import** — submodule dropped, editor code imported at `d06b7e6` under `capcraft/` with provenance/AGPL notices; encode untouched. Owner: Sophi · Audit: Friday · Merge: Jarvis · exact-head CI green before merge. Then step 3 Post HD + hero/tools (Friday builds, Sophi reviews), then step 4 Quick Post basic edit.
+- [ ] **Step 3: Post HD + hero/tools** — editor Post HD (export intermediate → convert → Post to Status/Send HD, no Saved page) beside Export (Saved page + Post to WhatsApp from saved file); hero identity/WhatsApp-green/badge, chip "WhatsApp · Connected", shorter edge-to-edge hero, 5 tools + View all, Quick Post pinned "Convert • HD status"; encode untouched. Owner: Friday · Review: Sophi · screenshot vote before merge/APK. Then step 4 Quick Post basic edit (trim/text/filter/speed).
+- [x] **Step 2: CapCraft folder import** — merged 2026-12-15 PR #75, main `c62f6ab`; submodule dropped, editor imported at `d06b7e6` under `capcraft/`, provenance/AGPL notices intact, Friday audit PASS, exact-head CI green.
 - [x] **Step 1: editor export auto-retry** — merged 2026-12-14 (CapCraft PR #3, pin PR #74, main `ebd255f`); r15 home approved by Bani, no new APK yet, phone test of auto-retry pending next build.
 
 - [ ] **Home target** — Bani mockup 3/3, Settings tab, pinned Quick Post, PR #70 + Lucy fixes. Lucy fix 2026-12-14: Settings/Link open independent of editor loading/failure (app-side fallback Settings); CI walk closes Pixel Launcher/System UI ANR instead of endless Wait (ClariStatus ANR still fails hard). CI 49239434458 failed the launcher-ANR walk; Lucy fixes in, fresh CI/screenshots/screenshot vote pending. Owner: Friday · Review: Sophi · no merge/APK before vote.

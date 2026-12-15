@@ -232,8 +232,18 @@ PYEOF
   return 1
 }
 
-screen_w() { adb shell wm size | grep -oE '[0-9]+x[0-9]+' | head -1 | cut -dx -f1; }
-screen_h() { adb shell wm size | grep -oE '[0-9]+x[0-9]+' | head -1 | cut -dx -f2; }
+# wm size prints "Physical size: 1080x2400" before "Override size:
+# 720x1280"; taking the first match made tap_frac compute taps in the
+# physical frame while input lands in the override frame, so the
+# editor-picker tile tap fell below the tile (run 49459994554).
+screen_size() {
+  local out
+  out=$(adb shell wm size 2>/dev/null | tr -d '\r')
+  printf '%s\n' "$out" | grep -i 'Override size' | grep -oE '[0-9]+x[0-9]+' | head -1
+  printf '%s\n' "$out" | grep -oE '[0-9]+x[0-9]+' | head -1
+}
+screen_w() { screen_size | head -1 | cut -dx -f1; }
+screen_h() { screen_size | head -1 | cut -dx -f2; }
 
 tap_frac() {
   local w h
@@ -332,6 +342,24 @@ fi
 adb shell input swipe 360 480 360 880 300
 sleep 2
 
+# ---- View all tools sheet (5 main + View all, no cut-off row) ----
+if tap_text "View all"; then
+  sleep 2; shot 01c_all_tools; dumpwin 01c_all_tools
+  if grep -q "All tools" emulator_dumps/01c_all_tools.xml && grep -q "Audio tools" emulator_dumps/01c_all_tools.xml; then
+    log "VIEW_ALL_TOOLS=1"
+  else
+    log "VIEW_ALL_TOOLS=0"
+  fi
+  back; sleep 2
+else
+  log "VIEW_ALL_TOOLS=0 (tile not tappable)"
+fi
+# Hero exacts on home dump
+for label in "1080p" "Edit before you post" "Convert"; do
+  grep -q "$label" emulator_dumps/01_picker.xml && log "HOME_LABEL $label=1" || log "HOME_LABEL $label=0"
+done
+grep -q "Ready when you are" emulator_dumps/01_picker.xml && log "HOME_READY_TEXT=1" || log "HOME_READY_TEXT=0"
+
 # ---- System photo picker (reachable without any media) ----
 tap_quick_post
 sleep 3
@@ -414,6 +442,89 @@ PYEOF
   fi
 fi
 log "EDITOR_REACHED=$EDITOR_REACHED"
+
+# ---- Editor Post HD/Export bar (New video -> pick clip -> editor) ----
+# The bonus above reaches the Quick Post trim card, not the CapCraft
+# editor, so its Post HD/Export bar was uncaptured (Jarvis hold item).
+# Best-effort like the bonus: grant media read, open New video, tap the
+# first picker tile into preview, Add, then wait for both bar labels.
+# EDITOR_BAR_CAPTURED=0 is logged plainly if any step misses; the
+# screenshot is taken either way so the miss itself is visible.
+EDITOR_BAR_CAPTURED=0
+if [ "$VIDEO_PUSHED" = "1" ]; then
+  adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO >/dev/null 2>&1 || true
+  adb shell pm grant "$PKG" android.permission.READ_MEDIA_IMAGES >/dev/null 2>&1 || true
+  if tap_text "New video"; then
+    sleep 4
+    shot 06e_editor_picker; dumpwin 06e_editor_picker
+    # Tap the first grid tile by its dump bounds (a large clickable
+    # node below the Videos/Photos tabs): tap_frac in the physical
+    # frame missed the tile entirely (06f stayed on Albums). Tile tap
+    # opens preview; preview Add starts the project. If the tap only
+    # selected via the ring, Add (1) in the tray does the same.
+    grab_dump
+    coords=$(python3 - <<'PYEOF'
+import re, sys
+xml = open('/tmp/dump.xml', encoding='utf-8', errors='ignore').read()
+tiles = []
+for m in re.finditer(r'<node[^>]*>', xml):
+    tag = m.group(0)
+    if 'clickable="true"' not in tag:
+        continue
+    b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
+    if not b:
+        continue
+    x1, y1, x2, y2 = map(int, b.groups())
+    if x2 - x1 >= 180 and y2 - y1 >= 180 and y1 >= 300:
+        tiles.append((y1, x1, (x1 + x2) // 2, (y1 + y2) // 2))
+if tiles:
+    tiles.sort()
+    print(tiles[0][2], tiles[0][3])
+    sys.exit(0)
+sys.exit(1)
+PYEOF
+    )
+    if [ -n "$coords" ]; then
+      adb shell input tap $coords; log "TAP editor picker first tile bounds centre -> $coords"; sleep 3
+    else
+      log "MISS editor picker tile node — falling back to tap_frac"
+      tap_frac 164 357; sleep 3
+    fi
+    shot 06e2_editor_preview; dumpwin 06e2_editor_preview
+    tap_text "Add" || tap_text "Add (1)" || true
+    sleep 3
+    # If still on the picker (ring-select path), Add (1) is now live.
+    grab_dump
+    if grep -q "Albums" /tmp/dump.xml 2>/dev/null; then
+      log "EDITOR_BAR: still on picker after Add — retrying Add (1)"
+      tap_text "Add (1)" || tap_text "Add" || true
+      sleep 3
+    fi
+    for i in $(seq 1 12); do
+      sleep 5; grab_dump
+      if grep -q "Post HD" /tmp/dump.xml 2>/dev/null && grep -q "Export" /tmp/dump.xml 2>/dev/null; then break; fi
+    done
+    shot 06f_editor_post_hd_bar; dumpwin 06f_editor_post_hd_bar
+    if grep -q "Post HD" emulator_dumps/06f_editor_post_hd_bar.xml && grep -q "Export" emulator_dumps/06f_editor_post_hd_bar.xml; then
+      EDITOR_BAR_CAPTURED=1
+    fi
+    back; sleep 2
+    tap_text "Discard" || true
+    sleep 2
+  else
+    log "EDITOR_BAR: New video not tappable from home"
+  fi
+fi
+log "EDITOR_BAR_CAPTURED=$EDITOR_BAR_CAPTURED"
+# Return to home for the landscape/settings legs whatever happened.
+grab_dump
+if ! grep -q "Quick Post" /tmp/dump.xml 2>/dev/null; then
+  back; sleep 2; grab_dump
+fi
+if ! grep -q "Quick Post" /tmp/dump.xml 2>/dev/null; then
+  launch_app || log "EDITOR_BAR: relaunch after editor attempt failed"
+  wait_for_app || log "EDITOR_BAR: home not re-reached after editor attempt"
+fi
 
 # ---- Home in landscape (overflow check) ----
 adb shell settings put system accelerometer_rotation 0
@@ -498,6 +609,20 @@ if grep -q "Quick Post" emulator_dumps/08_picker_font130.xml; then
   log "QUICK_POST_FONT130=1"
 else
   log "QUICK_POST_FONT130=0"
+fi
+# All tools at font130: tool labels must wrap, not truncate. The
+# editor leg above created a project, so Recent projects pushes the
+# second tools row below the fold at rest (Quick Post stays pinned);
+# scroll the home up first, as a user would, then tap View all.
+adb shell input swipe 360 850 360 450 300
+sleep 2
+shot 08a_home_scrolled_font130; dumpwin 08a_home_scrolled_font130
+if tap_text "View all"; then
+  sleep 2; shot 08c_all_tools_font130; dumpwin 08c_all_tools_font130
+  grep -q "Remove background" emulator_dumps/08c_all_tools_font130.xml && log "ALL_TOOLS_FONT130=1" || log "ALL_TOOLS_FONT130=0"
+  back; sleep 2
+else
+  log "ALL_TOOLS_FONT130=0 (View all not tappable at font130)"
 fi
 capture_settings 08b_settings_font130
 adb shell settings put system font_scale 1.0

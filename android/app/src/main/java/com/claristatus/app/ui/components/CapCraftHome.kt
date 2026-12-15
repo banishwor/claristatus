@@ -345,49 +345,70 @@ private fun HomeShell(
     }
 }
 
-/** Branding + tagline left, small WhatsApp status top-right. */
+/** Branding + badge left, WhatsApp status top-right. Two rows so
+ * the chip never squeezes the title/badge at font scale 1.3. */
 @Composable
 private fun HomeHeader(phase: String, onStatusTap: () -> Unit) {
-    val showTagline = LocalDensity.current.fontScale <= 1.15f
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(Modifier.weight(1f)) {
+    val fontScale = LocalDensity.current.fontScale
+    val showTagline = fontScale <= 1.15f
+    // At font scale 1.3 the title + chip at full sp widths exceed the
+    // 328dp row (run 49459994554: "ClariStat…" beside the chip), so
+    // cap their effective size near the normal-scale size instead of
+    // ellipsising the brand. Slightly under the normal sizes, since
+    // title + chip exactly fill the row at scale 1.0.
+    val titleSp = if (showTagline) 21f else 20f / fontScale
+    val chipSp = if (showTagline) 13f else 12.5f / fontScale
+    val badgeSp = if (showTagline) 11f else 11f / fontScale
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "ClariStatus", color = Color.White, fontWeight = FontWeight.Bold,
-                fontSize = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                fontSize = titleSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
+            WhatsAppStatus(phase = phase, labelSp = chipSp, onClick = onStatusTap)
+        }
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
             if (showTagline) {
                 Text(
                     "Clear status, full quality",
                     color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.width(8.dp))
+            }
+            Surface(color = Color(0xFF25D366), shape = RoundedCornerShape(10.dp)) {
+                // Near-black on WhatsApp green (86ec912); 8e94c52's
+                // header rewrite accidentally restored white here.
+                Text(
+                    "1080p • Full quality", color = Color(0xFF0B141A),
+                    fontSize = badgeSp.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
             }
         }
-        WhatsAppStatus(phase = phase, onClick = onStatusTap)
     }
 }
 
 @Composable
-private fun WhatsAppStatus(phase: String, onClick: () -> Unit) {
+private fun WhatsAppStatus(phase: String, labelSp: Float = 13f, onClick: () -> Unit) {
     val (label, fullLabel, dot) = when (phase) {
-        "connected" -> Triple("Connected", "WhatsApp connected", Color(0xFF00E676))
-        "checking" -> Triple("Checking…", "Checking connection", Color(0xFFFFC107))
+        "connected" -> Triple("WhatsApp · Connected", "WhatsApp connected", Color(0xFF25D366))
+        "checking" -> Triple("WhatsApp · Checking…", "Checking connection", Color(0xFFFFC107))
         "pair-code-pending" -> Triple("Pairing…", "Pairing code waiting", Color(0xFFFFC107))
-        "starting", "disconnected" -> Triple("Resuming…", "WhatsApp resuming", Color(0xFFFFC107))
+        "starting", "disconnected" -> Triple("WhatsApp · Resuming…", "WhatsApp resuming", Color(0xFFFFC107))
         else -> Triple("Link WhatsApp", "Link WhatsApp", Color(0xFFFFB300))
     }
     Surface(
         color = Color.White.copy(alpha = 0.25f),
         shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.heightIn(min = 48.dp)
+        modifier = Modifier.heightIn(min = 44.dp)
             .semantics(mergeDescendants = true) { contentDescription = fullLabel }
             .clickable(onClickLabel = fullLabel, onClick = onClick)
     ) {
         Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -395,7 +416,7 @@ private fun WhatsAppStatus(phase: String, onClick: () -> Unit) {
                 modifier = Modifier.size(8.dp)) {}
             Text(
                 label, color = Color.White, fontWeight = FontWeight.Bold,
-                fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                fontSize = labelSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -415,11 +436,11 @@ private fun QuickPostButton(
     onClick: () -> Unit
 ) {
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
             .heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
             .background(HeroGradient)
             .clickable(enabled = !isLoadingMetadata, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -437,9 +458,10 @@ private fun QuickPostButton(
                     fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
-            if (needsLink && !isLoadingMetadata) {
+            if (!isLoadingMetadata) {
                 Text(
-                    "Link WhatsApp first", color = Color(0xFFFFE082),
+                    if (needsLink) "Link WhatsApp first" else "Convert • HD status",
+                    color = if (needsLink) Color(0xFFFFE082) else Color.White.copy(alpha = 0.92f),
                     fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
                 )
             }

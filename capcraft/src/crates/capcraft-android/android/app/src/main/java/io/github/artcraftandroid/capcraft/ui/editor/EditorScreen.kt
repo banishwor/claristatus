@@ -131,7 +131,11 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
         }
     }
 
-    fun export() {
+    fun export(postHd: Boolean = false) {
+        // Destination for this export only; Export keeps the Saved
+        // flow, Post HD hands the intermediate to conversion/post.
+        ClariStatusHandoff.postHd = postHd && ClariStatusHandoff.enabled
+        if (ClariStatusHandoff.postHd) { vm.exportGif = false; vm.exportPhoto = false }
         vm.stop()
         if ((vm.timeline?.durationUs ?: 0L) <= 0L) vm.message = "Add media first" else exporting = true
     }
@@ -164,7 +168,7 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
     val density = androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxSize().background(Palette.EditorTop)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            TopBar(vm = vm, onClose = ::leave, onExport = ::export)
+            TopBar(vm = vm, onClose = ::leave, onExport = { export(false) }, onPostHd = { export(true) })
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // the preview and the timeline share what the bars leave, about 60:40
                 val free = maxHeight - EditorMetrics.PlayBarHeight
@@ -193,7 +197,7 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
         if (vm.recording && vm.prompter.isNotBlank()) Teleprompter(vm.prompter)
         if (vm.toolSearch) ToolSearch(vm) { vm.toolSearch = false }
         if (vm.fullscreen) FullscreenPreview(vm)
-        if (vm.exportSheet) ExportSheet(vm, onExport = ::export)
+        if (vm.exportSheet) ExportSheet(vm, onExport = { export(false) }, onPostHd = { export(true) })
         if (vm.editingCover) CoverEditor(vm, onClose = { vm.editingCover = false })
         vm.busy?.let { Busy(it) }
         if (exporting) {
@@ -212,17 +216,13 @@ object EditorMetrics {
 }
 
 @Composable
-private fun TopBar(vm: EditorViewModel, onClose: () -> Unit, onExport: () -> Unit) {
+private fun TopBar(vm: EditorViewModel, onClose: () -> Unit, onExport: () -> Unit, onPostHd: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(EditorMetrics.TopBarHeight).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.padding(start = 6.dp).size(44.dp, 50.dp).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
             Glyph(LucideIcons.X, Palette.DockText, size = 26.dp, description = "Close")
-        }
-        // finding a tool by its name, beside the close button as the reference has it
-        Box(Modifier.size(44.dp, 50.dp).clickable { vm.stop(); vm.toolSearch = true }, contentAlignment = Alignment.Center) {
-            Glyph(LucideIcons.Search, Palette.DockText, size = 24.dp, description = "Find a tool")
         }
         Spacer(Modifier.weight(1f))
         val t = vm.timeline
@@ -248,13 +248,27 @@ private fun TopBar(vm: EditorViewModel, onClose: () -> Unit, onExport: () -> Uni
                 .height(32.dp)
                 .width(65.dp)
                 .clip(RoundedCornerShape(6.dp))
-                .background(Palette.Accent)
+                .background(Palette.Chip)
                 .clickable(onClick = onExport),
             contentAlignment = Alignment.Center,
         ) {
-            Text("Export", style = Type.BodyStrong.copy(color = Palette.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Medium))
+            Text("Export", style = Type.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium))
         }
-        Spacer(Modifier.width(16.dp))
+        if (ClariStatusHandoff.enabled) {
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .height(32.dp)
+                    .width(78.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF25D366))
+                    .clickable(onClick = onPostHd),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Post HD", style = Type.BodyStrong.copy(color = Color(0xFF0B141A), fontSize = 15.sp, fontWeight = FontWeight.Bold))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
     }
 }
 

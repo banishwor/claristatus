@@ -531,7 +531,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // promptly into our own intermediate before it can be
                     // evicted. The original CapCraft cache file is left
                     // for CapCraft to manage.
-                    val input = File(exportedPath).inputStream()
+                    // Post HD hands a cache file path; Export's Saved
+                    // page hands the saved MediaStore uri. Either way
+                    // the same file feeds conversion, no re-export.
+                    val input = if (exportedPath.startsWith("content://")) {
+                        app.contentResolver.openInputStream(Uri.parse(exportedPath))
+                            ?: error("saved file unreadable")
+                    } else File(exportedPath).inputStream()
                     input.use { ins ->
                         outputFile.outputStream().use { outs -> ins.copyTo(outs, 1 shl 16) }
                     }

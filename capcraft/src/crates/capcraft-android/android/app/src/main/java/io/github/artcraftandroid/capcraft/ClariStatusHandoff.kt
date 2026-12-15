@@ -19,6 +19,15 @@ object ClariStatusHandoff {
     var enabled: Boolean = false
         private set
 
+    /**
+     * Destination chosen for the next export: true = Post HD (export
+     * intermediate, hand straight to ClariStatus conversion/post, no
+     * Saved page); false = Export (publish to device, Saved page,
+     * optional Post to WhatsApp from the saved file). Reset by deliver.
+     */
+    @Volatile
+    var postHd: Boolean = false
+
     /** Set by [MainActivity]; invoked once with the exported file's path. */
     @Volatile
     var onExported: ((String) -> Unit)? = null
@@ -32,6 +41,7 @@ object ClariStatusHandoff {
         val callback = onExported
         onExported = null
         enabled = false
+        postHd = false
         callback?.invoke(path)
     }
 }

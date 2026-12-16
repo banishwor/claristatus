@@ -827,6 +827,16 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
+    fun insertMusic(uri: Uri, atUs: Long, offsetUs: Long, lengthUs: Long) {
+        val original = session ?: return
+        val revision = timeline?.revision
+        edit(select = { it.createdId }) {
+            check(this === original && view().revision == revision) { "Timeline changed. Choose the song again." }
+            val file = Media.importUri(getApplication(), path, uri)
+            addMusicWindow(file.absolutePath, atUs, offsetUs, lengthUs)
+        }
+    }
+
     /** A picture of the user's own, copied into the project and placed as a sticker. */
     fun addStickerFrom(uri: Uri) {
         viewModelScope.launch {

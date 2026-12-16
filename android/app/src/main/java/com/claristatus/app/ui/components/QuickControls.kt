@@ -64,7 +64,7 @@ internal fun QuickDock(pick: QuickPick) {
 internal fun QuickControls(pick: QuickPick, player: Playback, guides: Boolean, toggleGuides: () -> Unit) {
     val e = pick.edit
     val music = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && pick.active) pick.edit = pick.edit.copy(music = uri.toString())
+        if (uri != null && pick.active) pick.edit = pick.edit.copy(music = uri.toString(), musicOffsetUs = 0, musicTitle = null)
     }
     val sample = Filmstrip(pick, player)
     Column(Modifier.fillMaxWidth().background(Palette.Timeline).heightIn(max = 172.dp)
@@ -136,6 +136,15 @@ internal fun QuickControls(pick: QuickPick, player: Playback, guides: Boolean, t
                 Hint("Original pitch preserved")
             }
             4 -> {
+                var online by remember(pick) { mutableStateOf(false) }
+                if (online) com.claristatus.app.music.MusicDialog(e.durationUs, { online = false }) { uri, offset, trackTitle ->
+                    if (pick.active) {
+                        player.scrub(0)
+                        pick.edit = pick.edit.copy(music = uri.toString(), musicOffsetUs = offset,
+                            musicTitle = trackTitle)
+                    }
+                    online = false
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     if (e.music != null) {
@@ -150,20 +159,23 @@ internal fun QuickControls(pick: QuickPick, player: Playback, guides: Boolean, t
                                     context.contentResolver, Uri.parse(e.music)) }.getOrDefault("Music")
                             }
                         }
-                        Text(title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                        Text(e.musicTitle ?: title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
                     }
                     Box(Modifier.weight(1f).background(well, RoundedCornerShape(10.dp)).heightIn(min = 48.dp)
                         .clickable { player.playing = false; music.launch(arrayOf("audio/*")) },
                         contentAlignment = Alignment.Center) {
                         Text(if (e.music == null) "＋ Choose music from phone" else "Change", color = aqua, fontSize = 13.sp)
                     }
-                    if (e.music != null) IconButton(onClick = { pick.edit = e.copy(music = null) },
+                    if (e.music != null) IconButton(onClick = { pick.edit = e.copy(music = null, musicOffsetUs = 0, musicTitle = null) },
                         modifier = Modifier.background(well, RoundedCornerShape(10.dp))) {
                         Icon(LucideIcons.Trash2, "Remove music", tint = Color(0xffff9898))
                     }
                 }
-                if (e.music == null) Hint("Add one song to this clip")
-                else {
+                TextButton(onClick = { player.playing = false; online = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("Pick music from YouTube", color = aqua)
+                }
+                if (e.music != null) {
                     Level("Video sound", e.videoVolume) { pick.edit = e.copy(videoVolume = it) }
                     Level("Music", e.musicVolume) { pick.edit = e.copy(musicVolume = it) }
                 }

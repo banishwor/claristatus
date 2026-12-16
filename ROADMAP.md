@@ -1,5 +1,7 @@
 # ClariStatus Roadmap
 
+- [ ] YouTube Music picker spike for Quick Edit and CapCraft — blocked on real media downloads, exact-head screenshots, reviews and phone proof.
+
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >
 > Last updated: 2026-12-15 · Latest release: r16 · Main: `5794903`

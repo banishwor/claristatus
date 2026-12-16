@@ -1,0 +1,45 @@
+# YouTube Music • draft only
+
+Keep this branch on hold for Sophi, Friday and Bani. No release or test APK handoff.
+
+## Evidence
+
+Source base 5a1fd35. Esei reference [e957dc9](https://github.com/banishwor/esei/tree/e957dc9da4fded0d7047c36a4352199a91b0d273).
+Anonymous WEB_REMIX song search, InnerTubeX MP4 with its returned headers,
+then NewPipe progressive AAC or Opus using Esei's PlayerClient headers and range sizes.
+No accounts, cookies from the user, WebView token provider or remote player configuration.
+Unlike full Esei this spike tries each resolver once per tap.
+
+Standalone JVM network probe with the Android resolver classes, Kotlin 2.3.21,
+coroutines 1.11.0 and the published NewPipe jar. The Android build replaces
+its Utils class with Esei's compatibility copy for older phones. The probe
+does not exercise Android playback or native timeline rendering.
+
+| Query | Results | First video ID | InnerTubeX media | NewPipe media |
+| --- | ---: | --- | --- | --- |
+| Beethoven Moonlight Sonata | 20 | NbEfWg8VBho | HTTP 403 | HTTP 403 |
+| Bach cello suite no 1 | 20 | WDe5PzVNSr8 | HTTP 403 | HTTP 403 |
+
+No playable file resulted. Both partials were removed. The reason for the
+server refusal is unknown. The unit tests use injected streams for failure
+and cache behaviour and cannot establish successful downloads.
+
+## Phone proof before merging
+
+1. Quick Post → Basic edit → Music, and Advanced Editor → Sounds → Your audio.
+   Check phone files still work independently offline. Advanced Replace remains local.
+2. On rights-cleared material, verify actual bytes, progress, cancel, retry,
+   offline cache hit and invalidation. Try API 29 and a current arm64 phone.
+   Record client, status and video ID only. Never log signed URLs.
+3. Select 12.3 s on a track with audible markers. Compare preview and final
+   output at the start and across 30/60 s splits with a 68 s video. Check
+   original volume and music mix, speed changes, short audio, seek and undo.
+   Advanced inserts at the playhead (end resets to zero) and copies to project
+   media. Check project reopen after cache eviction. Verify undo behaviour
+   because trim and reposition use separate native commands.
+4. Sophi should verify the existing single-pass graph, AAC, 4/8/12 Mbps
+   choices and unchanged verification gates on actual output. Friday should
+   capture both editors, download failure, retry, preview and mix at 100/130%.
+   The automated walk only covers the Quick Edit entry and empty search.
+5. Review GPL/AGPL attribution, dependency notices and corresponding source
+   before any distribution. Confirm service and music usage rights separately.

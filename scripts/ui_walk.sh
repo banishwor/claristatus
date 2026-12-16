@@ -416,7 +416,7 @@ PYEOF
   for tool in Text Filter Speed Music; do
     tap_text "$tool" || { log "QUICK_EDIT_$prefix=0 missing $tool"; back; back; return; }
     if [ "$tool" = "Filter" ]; then tap_text "Warm" || log "MISS Warm"; fi
-    if [ "$tool" = "Speed" ]; then tap_text "2.0×" || log "MISS double speed"; fi
+    if [ "$tool" = "Speed" ]; then tap_text "2×" || log "MISS double speed"; fi
     sleep 2
     shot "${prefix}_$tool"; dumpwin "${prefix}_$tool"
   done

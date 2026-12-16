@@ -3,7 +3,6 @@ package com.claristatus.app.ui.components
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -12,50 +11,78 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.domain.*
 import com.claristatus.app.ui.QuickPick
 import io.github.artcraftandroid.capcraft.ui.Palette
-import io.github.artcraftandroid.capcraft.core.Motion
-import io.github.artcraftandroid.capcraft.core.isPlaying
-import io.github.artcraftandroid.capcraft.core.pause
-import io.github.artcraftandroid.capcraft.core.play
-import io.github.artcraftandroid.capcraft.core.positionUs
-import io.github.artcraftandroid.capcraft.engine.Threads
-import io.github.artcraftandroid.capcraft.engine.toBitmap
 import kotlinx.coroutines.*
 
-private val green = Color(0xff00d47d)
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.claristatus.app.data.model.LandscapeFramingMode
+import com.claristatus.app.data.model.RotationAngle
+
 internal val aqua = Palette.Accent
+internal val ink = Color(0xff102222)
+internal val well = Color(0xff292a2c)
+internal val green = Color(0xff00d67e)
+internal val quiet = Color(0xffa3a3a3)
+
+internal data class ClassicFraming(
+    val mode: LandscapeFramingMode, val angle: RotationAngle, val intro: Boolean,
+    val select: (LandscapeFramingMode) -> Unit, val flip: () -> Unit, val toggleIntro: (Boolean) -> Unit
+)
+
+internal class Playback {
+    var at by mutableLongStateOf(0L)
+    var playing by mutableStateOf(false)
+    var muted by mutableStateOf(false)
+    var seek by mutableStateOf<Long?>(null)
+    fun scrub(time: Long) {
+        playing = false
+        at = time.coerceAtLeast(0)
+        seek = at
+    }
+}
+
+internal fun estimate(rate: QuickQuality, split: Long, us: Long): String {
+    val preset = rate.applyTo(TargetConfigResolver.resolvePreset(split))
+    return "Est. %.1f MB".format((preset.effectiveBitrateBps + 128_000.0) * us / 8e12)
+}
 
 @Composable
 internal fun QuickPostScreen(
-    pick: QuickPick, fhd: Boolean, onResolution: (Boolean) -> Unit,
-    onChange: () -> Unit, onClose: () -> Unit, onOriginal: () -> Boolean
+    pick: QuickPick, fhd: Boolean, framing: ClassicFraming, poster: Bitmap?,
+    onResolution: (Boolean) -> Unit, onChange: () -> Unit, onClose: () -> Unit, onOriginal: () -> Boolean
 ) {
     val e = pick.edit
     val dark = pick.editing
-    var qualityOpen by remember { mutableStateOf(false) }
-    var discard by remember { mutableStateOf(false) }
-    var preparing by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var guides by remember { mutableStateOf(true) }
+    val landscape = !e.changed && pick.meta.displayWidth > pick.meta.displayHeight
+    val intro = if (landscape && framing.mode == LandscapeFramingMode.ROTATE && framing.intro) 5000L else 0L
     val split = if (fhd) 30_000L else 60_000L
-    val preset = pick.quality.applyTo(TargetConfigResolver.resolvePreset(split))
+    val duration = e.durationUs + intro * 1000
     val valid = e.frames <= 7200L
     val count = when {
         !valid -> 0
         e.changed -> statusRanges(e.frames, split).size
-        else -> VideoSplitter.calculateSplitsForRange(TrimRange(0L, e.sourceMs), split).size
+        else -> VideoSplitter.calculateSplitsForRange(TrimRange(0L, e.sourceMs), split, intro).size
     }
-    val mb = (preset.effectiveBitrateBps + 128_000.0) * e.durationUs / 8e12
+    val format = if (fhd) "FHD" else "HD"
+    val player = remember(pick) { Playback() }
+    var quality by remember { mutableStateOf(false) }
+    var discard by remember { mutableStateOf(false) }
+    var full by remember { mutableStateOf(false) }
+    var preparing by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    var guides by remember { mutableStateOf(true) }
     fun back() {
+        player.playing = false
         when {
+            full -> full = false
             dark -> pick.editing = false
             e.changed -> discard = true
             else -> onClose()
@@ -63,178 +90,100 @@ internal fun QuickPostScreen(
     }
     BackHandler(enabled = dark || e.changed) { back() }
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = aqua, surface = Palette.EditorTop)
-        else lightColorScheme(primary = Color(0xff006b49), surface = Color.White)) {
+        else lightColorScheme(primary = Color(0xff006b49), surface = Color.White, onSurface = ink)) {
         Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { back() }) { Icon(Icons.Default.ArrowBack, "Back") }
+            Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (!full) Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 6.dp, end = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { back() }) { Icon(Icons.Default.ArrowBack, "Back", Modifier.size(21.dp)) }
                     Text(if (dark) "Basic edit" else "Quick Post", Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleMedium)
+                        fontWeight = FontWeight.Bold, fontSize = if (dark) 16.sp else 17.sp)
                     if (dark) {
                         IconButton(onClick = { pick.step(true) }, enabled = pick.canUndo) {
-                            Icon(Icons.Default.Undo, "Undo")
+                            Icon(Icons.Default.Undo, "Undo", Modifier.size(21.dp))
                         }
                         IconButton(onClick = { pick.step(false) }, enabled = pick.canRedo) {
-                            Icon(Icons.Default.Redo, "Redo")
+                            Icon(Icons.Default.Redo, "Redo", Modifier.size(21.dp))
                         }
-                        TextButton(onClick = { pick.editing = false }) { Text("Done") }
-                    }
-                    else TextButton(onClick = onChange) { Text("Change") }
-                }
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (!preparing && valid) {
-                        if (e.changed || dark) QuickMonitor(pick, dark && pick.tool == 1, guides)
-                        else VideoPlayerView(pick.uri, TrimRange(0, e.sourceMs),
-                            Modifier.fillMaxSize(), isPlaying = false)
-                    } else Text(if (valid) "Preparing…" else "Trim or increase speed to stay within four minutes.")
-                }
-                if (dark) {
-                    QuickControls(pick, guides) { guides = !guides }
-                } else {
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = { pick.editing = true }, modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(6.dp)) { Text(if (e.changed) "Edit again" else "Basic edit") }
-                        OutlinedButton(onClick = { qualityOpen = true }, modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(6.dp)) { Text(pick.quality.label + " ▾") }
-                        if (e.changed) IconButton(onClick = { discard = true }) { Icon(Icons.Default.Delete, "Discard edits") }
+                        Box(Modifier.clip(RoundedCornerShape(11.dp)).background(well).clickable { back() }
+                            .heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                            Text("Done", color = aqua, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                    } else Row(Modifier.clickable { player.playing = false; onChange() }.heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Videocam, null, Modifier.size(20.dp))
+                        Text(" Change", fontSize = 14.sp)
                     }
                 }
-                if (valid) Text(
-                    "%s · %.2f s · %d %s · Est. %.1f MB".format(if (fhd) "FHD" else "HD",
-                        e.durationUs / 1e6, count, if (count == 1) "part" else "parts", mb),
-                    modifier = Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodySmall
-                )
-                if (dark) QuickDock(pick)
-                else Button(
-                    onClick = {
-                        if (pick.active) {
-                            if (e.changed) preparing = true
-                            else if (!onOriginal()) error = "Couldn’t start preparation. Try again."
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    if (valid && !preparing) QuickStage(pick, player, framing, poster, format,
+                        dark && pick.tool == 1 && guides, if (landscape && !dark) {
+                            { player.playing = false; quality = true }
+                        } else null)
+                    else Text(if (valid) "Preparing…" else "Trim or increase speed to stay within four minutes.")
+                }
+                Transport(player, e.durationUs, dark, full) { full = !full }
+                if (!full) {
+                    if (dark) {
+                        QuickControls(pick, player, guides) { guides = !guides }
+                    } else {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ActionTile(Modifier.weight(1f), { player.playing = false; pick.editing = true }) {
+                                Icon(Icons.Default.Edit, null, Modifier.size(18.dp))
+                                Text(if (e.changed) "Edit again" else "Basic edit", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            }
+                            ActionTile(Modifier.weight(1f), { player.playing = false; quality = true }) {
+                                Text(pick.quality.label, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(20.dp))
+                            }
+                            if (e.changed) ActionTile(Modifier.width(48.dp), { back() }) {
+                                Icon(Icons.Default.DeleteOutline, "Discard edits", Modifier.size(20.dp), tint = Color(0xffb32825))
+                            }
                         }
-                    }, enabled = valid && !preparing,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = green, contentColor = Color.Black)
-                ) { Text("Post HD") }
-                Spacer(Modifier.height(8.dp))
+                    }
+                    if (valid) {
+                        val parts = if (count == 1) "1 part" else "$count parts"
+                        val label = (if (dark) "$format · " else "") + "%.2f s · ".format(duration / 1e6) +
+                            parts + " · " + estimate(pick.quality, split, duration)
+                        Box(Modifier.fillMaxWidth().background(if (dark) Palette.Timeline else Color.White)
+                            .heightIn(min = if (dark) 40.dp else 50.dp), contentAlignment = Alignment.Center) {
+                            Text(label, color = if (dark) Color(0xffcfd3d5) else Color(0xff526261),
+                                fontSize = if (dark) 12.sp else 13.sp)
+                        }
+                    }
+                    if (dark) QuickDock(pick)
+                    else Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                        PrimaryAction("Post HD", valid && !preparing, true) {
+                            player.playing = false
+                            if (pick.active) {
+                                if (e.changed) preparing = true
+                                else if (!onOriginal()) error = true
+                            }
+                        }
+                    }
+                }
             }
         }
-        if (qualityOpen) AlertDialog(
-            onDismissRequest = { qualityOpen = false }, title = { Text("Video quality") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Row {
-                        listOf(true, false).forEach { full ->
-                            FilterChip(selected = fhd == full, onClick = { onResolution(full) },
-                                label = { Text(if (full) "FHD · 30 s" else "HD · 60 s") })
-                        }
-                    }
-                    QuickQuality.entries.forEach { option ->
-                        val spec = option.applyTo(TargetConfigResolver.resolvePreset(split))
-                        Row(Modifier.fillMaxWidth().clickable { pick.quality = option }.heightIn(min = 52.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(option == pick.quality, onClick = null)
-                            Text(option.label, Modifier.padding(horizontal = 8.dp).weight(1f))
-                            Text("${spec.targetBitrateBps / 1e6} Mbps")
-                        }
-                    }
-                    Text("Classic uses the original settings. Higher bitrates increase file size.")
-                }
-            }, confirmButton = { TextButton(onClick = { qualityOpen = false }) { Text("Done") } }
-        )
-        if (discard) AlertDialog(onDismissRequest = { discard = false },
-            title = { Text("Discard all edits?") }, text = { Text("Your original video will stay unchanged.") },
-            confirmButton = { TextButton(onClick = {
-                pick.discard()
-                discard = false
-            }) { Text("Discard edits") } },
-            dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep edits") } })
-        error?.let { message -> AlertDialog(onDismissRequest = { error = null }, text = { Text(message) },
-            confirmButton = { TextButton(onClick = { error = null }) { Text("Back to preview") } }) }
+        if (quality) QualitySheet(pick, fhd, duration, if (landscape) framing else null, onResolution) { quality = false }
+        if (discard) DiscardSheet({ discard = false }) {
+            player.scrub(0)
+            pick.discard()
+            discard = false
+        }
+        if (error) AlertDialog(onDismissRequest = { error = false }, text = { Text("Couldn’t start preparation.") },
+            confirmButton = { TextButton(onClick = { error = false }) { Text("Back to preview") } })
         if (preparing) QuickPrepare(pick, e, fhd, onClose) { preparing = false }
     }
 }
 
 @Composable
-private fun QuickMonitor(pick: QuickPick, textTool: Boolean, guides: Boolean) {
-    val edit = pick.edit
-    var image by remember { mutableStateOf<Bitmap?>(null) }
-    var rendered by remember { mutableStateOf<QuickEdit?>(null) }
-    var at by remember { mutableLongStateOf(0L) }
-    var playing by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    var retry by remember { mutableIntStateOf(0) }
-    var resumed by remember { mutableStateOf(false) }
-    LifecycleResumeEffect(Unit) {
-        resumed = true
-        onPauseOrDispose { playing = false; resumed = false }
-    }
-    LaunchedEffect(edit, resumed, retry) {
-        if (!resumed) return@LaunchedEffect
-        failed = false
-        playing = false
-        delay(120)
-        try {
-            pick.timeline.use(edit) { session ->
-                at = at.coerceAtMost(edit.durationUs - 1)
-                var running = false
-                var last = -1L
-                while (currentCoroutineContext().isActive) {
-                    if (running != playing) {
-                        if (playing && at >= edit.durationUs - 33_334) at = 0
-                        running = playing
-                        withContext(Threads.commands) { if (running) play(at) else pause() }
-                    }
-                    if (running) {
-                        val (now, audible) = withContext(Threads.commands) { positionUs() to isPlaying() }
-                        if (playing) {
-                            at = now.coerceIn(0L, edit.durationUs - 1)
-                            if (!audible || at >= edit.durationUs - 1) playing = false
-                        }
-                    }
-                    if (at != last) {
-                        last = at
-                        image = withContext(Threads.preview) {
-                            session.frame(last, 360u, 600u, if (running) Motion.PLAYING else Motion.STILL).toBitmap()
-                        } ?: error("No frame")
-                        rendered = edit
-                    }
-                    delay(if (running) 16 else 50)
-                }
-            }
-        } catch (cancel: CancellationException) { throw cancel }
-        catch (_: Exception) { failed = true; playing = false; image = null }
-    }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.weight(1f).aspectRatio(.6f).background(Color.Black)
-            .pointerInput(textTool) {
-                if (textTool) detectDragGestures { change, delta ->
-                    change.consume()
-                    pick.edit = pick.edit.move(delta.x / size.width, delta.y / size.height)
-                }
-            }, contentAlignment = Alignment.Center) {
-            image?.let { Image(it.asImageBitmap(), if (rendered == edit) "Edited video" else "Updating preview", Modifier.fillMaxSize()) }
-            if (textTool && guides) for (alignment in listOf(Alignment.TopCenter, Alignment.BottomCenter)) {
-                Box(Modifier.align(alignment).fillMaxWidth().fillMaxHeight(.18f)
-                    .background(Color.Black.copy(alpha = .65f)), contentAlignment = Alignment.Center) {
-                    Text("Keep clear", color = Color.White, style = MaterialTheme.typography.labelSmall)
-                }
-            }
-            if (image == null && !failed) CircularProgressIndicator()
-        }
-        if (failed) TextButton(onClick = { failed = false; retry++ }) { Text("Can’t preview these edits. Retry") }
-        else Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { playing = !playing }) {
-                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Play")
-            }
-            Slider(at.toFloat().coerceAtMost(edit.durationUs.toFloat()), {
-                playing = false; at = it.toLong().coerceAtMost(edit.durationUs - 1)
-            }, Modifier.weight(1f), valueRange = 0f..edit.durationUs.toFloat())
-            Text("%.1f s".format(at / 1e6))
-        }
-    }
+private fun ActionTile(modifier: Modifier, click: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    Row(modifier.clip(RoundedCornerShape(15.dp)).background(Color(0xfff1f4f4))
+        .clickable(onClick = click).heightIn(min = 54.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically, content = content)
 }
-
 @Composable
 private fun QuickPrepare(pick: QuickPick, edit: QuickEdit, fhd: Boolean, delivered: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current.applicationContext
@@ -266,18 +215,19 @@ private fun QuickPrepare(pick: QuickPick, edit: QuickEdit, fhd: Boolean, deliver
     if (ready != null && pick.active) {
         RustPostDialog(ready.map { RustPostPart(it.file, it.ms, it.width, it.height) }, close,
             onDeliveredClose = delivered)
-    } else AlertDialog(onDismissRequest = close, title = {
-        Text(if (failed) "Couldn’t prepare video" else "Preparing video")
-    }, text = {
-        Column {
-            if (failed) Text("Check your media and free space. Your edits are still here. Nothing was posted.")
-            else {
-                LinearProgressIndicator(progress = { progress })
-                Text("${(progress * 100).toInt()}%")
-                retryPart?.let { Text("Retrying part ${it + 1} at a lower bitrate") }
-            }
+    } else QuickSheet(if (failed) "Couldn’t prepare video" else "Preparing video", close) {
+        if (failed) {
+            Text("Check your media and free space. Your edits are still here. Nothing was posted.",
+                Modifier.padding(vertical = 16.dp), color = Color(0xff536261))
+            PrimaryAction("Retry") { attempt++ }
+        } else {
+            Text(retryPart?.let { "Retrying part ${it + 1} at a lower bitrate" } ?: "${(progress * 100).toInt()}%")
+            LinearProgressIndicator(progress = { progress }, color = Color(0xff00b86b), trackColor = Color(0xffdfe6e4),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp).height(7.dp))
+            Text("You’ll choose where to send it next.", color = Color(0xff536261))
         }
-    }, confirmButton = {
-        if (failed) TextButton(onClick = { attempt++ }) { Text("Retry") }
-    }, dismissButton = { TextButton(onClick = close) { Text(if (failed) "Back to preview" else "Cancel") } })
+        TextButton(onClick = close, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text(if (failed) "Back to preview" else "Cancel")
+        }
+    }
 }

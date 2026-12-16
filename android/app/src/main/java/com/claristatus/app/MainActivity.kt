@@ -372,6 +372,9 @@ class MainActivity : ComponentActivity() {
                             if (pick.active && pick.uri == selectedUri) key(pick) {
                                 QuickPostScreen(
                                     pick, qualityOption == "1080p",
+                                    ClassicFraming(framingMode, rotationAngle, addRotationIntro,
+                                        viewModel::setFramingMode, viewModel::toggleRotationAngle, viewModel::setAddRotationIntro),
+                                    bgFrameBitmap,
                                     onResolution = { viewModel.onQualityOptionSelected(if (it) "1080p" else "720p") },
                                     onChange = {
                                         photoPickerLauncher.launch(

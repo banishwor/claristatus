@@ -39,14 +39,15 @@ internal suspend fun prepareStatus(
     context: Context, session: MobileSession, fhd: Boolean, progress: (Float) -> Unit,
     retrying: (Int?) -> Unit = {},
     // FHD quality choice (Bani 2026-12-15, ladder-proven to 12 Mbps):
-    // 4/8/12 Mbps, default 8 in UI. Cap = target +10% so encoder VBR
-    // overshoot does not force a retry on almost every post.
+    // 4/8/12 Mbps, default 8 in UI. Cap = chosen +10%. Request 0.90x
+    // chosen: phone VBR overshoots request >10% (Bani r17: 1 retry
+    // always), so mean lands near chosen single-go; retry loop remains.
     qualityTargetBps: Int? = null
 ): List<PreparedStatus> {
     val splitMs = if (fhd) 30_000L else 60_000L
     val resolved = TargetConfigResolver.resolvePreset(durationMs = splitMs)
     val base = if (fhd && qualityTargetBps != null) resolved.copy(
-        targetBitrateBps = qualityTargetBps,
+        targetBitrateBps = qualityTargetBps * 9 / 10,
         maxBitrateBps = qualityTargetBps + qualityTargetBps / 10
     ) else resolved
     var ranges: List<StatusRange>? = null

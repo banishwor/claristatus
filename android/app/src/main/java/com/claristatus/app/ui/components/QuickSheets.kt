@@ -94,7 +94,7 @@ internal fun QualitySheet(pick: QuickPick, fhd: Boolean, duration: Long, framing
         }
         QuickQuality.entries.forEach { option ->
             val chosen = option == pick.quality
-            val rate = option.applyTo(TargetConfigResolver.resolvePreset(split)).targetBitrateBps / 1e6
+            val rate = if (option == QuickQuality.CLASSIC) option.applyTo(TargetConfigResolver.resolvePreset(split)).targetBitrateBps / 1e6 else option.mbps.toDouble() // label = chosen; encoder request is 0.80x internal
             val tint = if (chosen) Color(0xff07533b) else ink
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(15.dp))
                 .background(if (chosen) Color(0xffe1f9ee) else Color.White)

@@ -55,7 +55,9 @@ internal class Playback {
 
 internal fun estimate(rate: QuickQuality, split: Long, us: Long): String {
     val preset = rate.applyTo(TargetConfigResolver.resolvePreset(split))
-    return "Est. %.1f MB".format((preset.effectiveBitrateBps + 128_000.0) * us / 8e12)
+    // Estimate from chosen mean, not the internal 0.80x encoder request.
+    val meanBps = if (rate == QuickQuality.CLASSIC) preset.effectiveBitrateBps.toDouble() else rate.mbps * 1e6
+    return "Est. %.1f MB".format((meanBps + 128_000.0) * us / 8e12)
 }
 
 @Composable

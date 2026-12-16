@@ -26,6 +26,10 @@ import androidx.compose.ui.unit.sp
 import com.claristatus.app.data.model.LandscapeFramingMode
 import com.claristatus.app.data.model.RotationAngle
 
+// Preserve playback space on short phones while keeping 48 dp input targets.
+internal val compactStage: Boolean
+    @Composable get() = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 740
+
 internal val aqua = Palette.Accent
 internal val ink = Color(0xff102222)
 internal val well = Color(0xff292a2c)
@@ -93,7 +97,7 @@ internal fun QuickPostScreen(
         else lightColorScheme(primary = Color(0xff006b49), surface = Color.White, onSurface = ink)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (!full) Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 6.dp, end = 14.dp),
+                if (!full) Row(Modifier.fillMaxWidth().heightIn(min = if (compactStage) 48.dp else 58.dp).padding(start = 6.dp, end = 14.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { back() }) { Icon(Icons.Default.ArrowBack, "Back", Modifier.size(21.dp)) }
                     Text(if (dark) "Basic edit" else "Quick Post", Modifier.weight(1f),
@@ -147,9 +151,9 @@ internal fun QuickPostScreen(
                         val label = (if (dark) "$format · " else "") + "%.2f s · ".format(duration / 1e6) +
                             parts + " · " + estimate(pick.quality, split, duration)
                         Box(Modifier.fillMaxWidth().background(if (dark) Palette.Timeline else Color.White)
-                            .heightIn(min = if (dark) 40.dp else 50.dp), contentAlignment = Alignment.Center) {
+                            .heightIn(min = if (compactStage) { if (dark) 24.dp else 36.dp } else if (dark) 40.dp else 50.dp), contentAlignment = Alignment.Center) {
                             Text(label, color = if (dark) Color(0xffcfd3d5) else Color(0xff526261),
-                                fontSize = if (dark) 12.sp else 13.sp)
+                                lineHeight = 16.sp, fontSize = if (dark) 12.sp else 13.sp)
                         }
                     }
                     if (dark) QuickDock(pick)
@@ -180,7 +184,7 @@ internal fun QuickPostScreen(
 @Composable
 private fun ActionTile(modifier: Modifier, click: () -> Unit, content: @Composable RowScope.() -> Unit) {
     Row(modifier.clip(RoundedCornerShape(15.dp)).background(Color(0xfff1f4f4))
-        .clickable(onClick = click).heightIn(min = 54.dp),
+        .clickable(onClick = click).heightIn(min = if (compactStage) 48.dp else 54.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically, content = content)
 }

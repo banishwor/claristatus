@@ -44,17 +44,17 @@ import kotlin.math.roundToLong
 internal fun QuickDock(pick: QuickPick) {
     val tools = listOf("Trim" to LucideIcons.Scissors, "Text" to LucideIcons.Type,
         "Filter" to LucideIcons.Blend, "Speed" to LucideIcons.Gauge, "Music" to LucideIcons.Music2)
-    Row(Modifier.fillMaxWidth().background(Palette.EditorTop).padding(start = 5.dp, end = 5.dp, top = 10.dp, bottom = 6.dp)) {
+    Row(Modifier.fillMaxWidth().background(Palette.EditorTop).padding(start = 5.dp, end = 5.dp, top = if (compactStage) 2.dp else 10.dp, bottom = if (compactStage) 2.dp else 6.dp)) {
         tools.forEachIndexed { index, (title, icon) ->
             val selected = pick.tool == index
             val tint = if (selected) aqua else Palette.DockText
-            Column(Modifier.weight(1f).heightIn(min = 64.dp).clip(RoundedCornerShape(8.dp))
+            Column(Modifier.weight(1f).heightIn(min = if (compactStage) 54.dp else 64.dp).clip(RoundedCornerShape(8.dp))
                 .background(if (selected) Palette.DockSelected else Color.Transparent)
                 .selectable(selected) { pick.tool = index },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)) {
                 Icon(icon, null, Modifier.size(22.dp), tint = tint)
-                Text(title, color = tint, fontSize = 12.sp)
+                Text(title, lineHeight = 15.sp, color = tint, fontSize = 12.sp)
             }
         }
     }
@@ -68,7 +68,7 @@ internal fun QuickControls(pick: QuickPick, player: Playback, guides: Boolean, t
     }
     val sample = Filmstrip(pick, player)
     Column(Modifier.fillMaxWidth().background(Palette.Timeline).heightIn(max = 172.dp)
-        .verticalScroll(key(pick.tool) { rememberScrollState() }).padding(horizontal = 14.dp, vertical = 4.dp)) {
+        .verticalScroll(key(pick.tool) { rememberScrollState() }).padding(horizontal = 14.dp, vertical = if (compactStage) 0.dp else 4.dp)) {
         when (pick.tool) {
             0 -> TrimControls(pick, player)
             1 -> {
@@ -105,16 +105,16 @@ internal fun QuickControls(pick: QuickPick, player: Playback, guides: Boolean, t
             }
             2 -> {
                 Row(Modifier.fillMaxWidth()) {
-                    QuickFilter.entries.forEach { look ->
+                    listOf(QuickFilter.NONE, QuickFilter.WARM, QuickFilter.COOL, QuickFilter.VIVID, QuickFilter.MONO).forEach { look ->
                         val selected = e.filter == look
                         Column(Modifier.weight(1f).selectable(selected) { pick.edit = e.copy(filter = look) }
                             .padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(52.dp).border(2.dp, if (selected) aqua else Color.Transparent,
+                            Box(Modifier.size(if (compactStage) 42.dp else 52.dp).border(2.dp, if (selected) aqua else Color.Transparent,
                                 RoundedCornerShape(9.dp)).padding(2.dp).clip(RoundedCornerShape(7.dp)).background(well)) {
                                 sample?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop, colorFilter = sampleTint(look)) }
                             }
-                            Text(look.title, color = if (selected) aqua else Color.White, fontSize = 11.sp)
+                            Text(look.title, lineHeight = 14.sp, color = if (selected) aqua else Color.White, fontSize = 11.sp)
                         }
                     }
                 }
@@ -174,8 +174,8 @@ internal fun QuickControls(pick: QuickPick, player: Playback, guides: Boolean, t
 
 @Composable
 private fun Hint(message: String) {
-    Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
-        Text(message, color = quiet, fontSize = 12.sp)
+    Box(Modifier.fillMaxWidth().padding(top = if (compactStage) 3.dp else 10.dp), contentAlignment = Alignment.Center) {
+        Text(message, lineHeight = 15.sp, color = quiet, fontSize = 12.sp)
     }
 }
 

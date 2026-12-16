@@ -75,7 +75,8 @@ data class RustPostPart(
 fun RustPostDialog(
     parts: List<RustPostPart>,
     onDismiss: () -> Unit,
-    pairingOnly: Boolean = false
+    pairingOnly: Boolean = false,
+    onDeliveredClose: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -151,7 +152,9 @@ fun RustPostDialog(
     val canPost = !libMissing && !posting && connected &&
         audienceObserved && !failClosed && !allPosted
 
-    Dialog(onDismissRequest = { if (!posting) onDismiss() }) {
+    val closeDialog = if (allPosted || sentToContact.values.any { it.isNotEmpty() && it.size == parts.size })
+        onDeliveredClose ?: onDismiss else onDismiss
+    Dialog(onDismissRequest = { if (!posting) closeDialog() }) {
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = ObsidianSurface,
@@ -399,7 +402,7 @@ fun RustPostDialog(
                 results.forEach { MonoText(it) }
 
                 TextButton(
-                    onClick = onDismiss,
+                    onClick = closeDialog,
                     enabled = !posting,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Close", color = TextSecondary) }

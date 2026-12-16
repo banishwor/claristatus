@@ -22,6 +22,12 @@ import com.claristatus.app.data.model.SplitSegment
 import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.domain.Media3VideoTranscoder
 import kotlinx.coroutines.CancellationException
+import com.claristatus.app.domain.BitrateCeilingExceeded
+import com.claristatus.app.domain.retryTargetBps
+import com.claristatus.app.domain.checkQuickMean
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import com.claristatus.app.domain.QuickQuality
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,7 +36,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -307,60 +312,62 @@ class CompressionService : Service() {
                 if (generation == batchGeneration) _transcodeState.value = state
             }
             val completed = mutableListOf<SplitSegment>()
+            val quality = QuickQuality.entries.firstOrNull {
+                it != QuickQuality.CLASSIC && it.applyTo(preset) == preset
+            }
+            val initial = quality?.requestPreset(preset) ?: preset
             try {
                 for ((index, job) in jobs.withIndex()) {
                     val partNumber = index + 1
-                    emit(
-                        TranscodeState.Processing(
-                            progressPercentage = 0,
-                            currentPart = partNumber,
-                            totalParts = jobs.size
-                        )
-                    )
-
-                    val result = transcoder.transcodeSegment(
-                        sourceUri = sourceUri,
-                        outputFile = job.outputFile,
-                        trimRange = job.segment.trimRange,
-                        preset = preset,
-                        sourceWidth = sourceWidth,
-                        sourceHeight = sourceHeight,
-                        framingMode = framingMode,
-                        rotationAngle = rotationAngle,
-                        hasIntroAnimation = job.segment.hasIntroAnimation,
-                        onProgress = { progress ->
-                            emit(
-                                TranscodeState.Processing(
-                                    progressPercentage = progress,
-                                    currentPart = partNumber,
-                                    totalParts = jobs.size
+                    // Let the previous Transformer callback release its codecs before opening the next part.
+                    if (index > 0) kotlinx.coroutines.yield()
+                    var request = initial
+                    var retries = 0
+                    while (true) {
+                        ensureActive()
+                        emit(TranscodeState.Processing(0, partNumber, jobs.size))
+                        val outcome = transcoder.transcodeSegment(
+                            sourceUri = sourceUri,
+                            outputFile = job.outputFile,
+                            trimRange = job.segment.trimRange,
+                            preset = request,
+                            sourceWidth = sourceWidth,
+                            sourceHeight = sourceHeight,
+                            framingMode = framingMode,
+                            rotationAngle = rotationAngle,
+                            hasIntroAnimation = job.segment.hasIntroAnimation,
+                            onProgress = { progress ->
+                                emit(
+                                    TranscodeState.Processing(
+                                        progressPercentage = progress,
+                                        currentPart = partNumber,
+                                        totalParts = jobs.size
+                                    )
                                 )
-                            )
+                            }
+                        ).getOrThrow()
+                        ensureActive()
+                        if (quality != null) {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    checkQuickMean(outcome.outputFile, preset.maxBitrateBps)
+                                }
+                            } catch (over: BitrateCeilingExceeded) {
+                                if (retries >= 3) throw over
+                                val next = retryTargetBps(request.targetBitrateBps, over.meanBps,
+                                    over.capBps, initial.targetBitrateBps) ?: throw over
+                                outcome.outputFile.delete()
+                                request = initial.copy(targetBitrateBps = next)
+                                retries++
+                                continue
+                            }
                         }
-                    )
-
-                    val outcome = result.getOrNull()
-                    if (outcome != null) {
-                        completed.add(
-                            job.segment.copy(
-                                outputFile = outcome.outputFile,
-                                isCompleted = true,
-                                hasFastStartWarning = outcome.hasFastStartWarning
-                            )
-                        )
-                    } else {
-                        val ex = result.exceptionOrNull()
-                        if (ex is CancellationException || !isActive) {
-                            emit(TranscodeState.Cancelled)
-                        } else {
-                            emit(
-                                TranscodeState.Error(
-                                    "Part $partNumber failed: ${ex?.localizedMessage ?: "Encoding failed"}",
-                                    ex
-                                )
-                            )
-                        }
-                        return@launch
+                        completed.add(job.segment.copy(
+                            outputFile = outcome.outputFile,
+                            isCompleted = true,
+                            hasFastStartWarning = outcome.hasFastStartWarning
+                        ))
+                        break
                     }
                 }
 
@@ -386,6 +393,18 @@ class CompressionService : Service() {
             } catch (e: CancellationException) {
                 emit(TranscodeState.Cancelled)
                 throw e
+            } catch (failure: Exception) {
+                // Setup, a returned Result failure, or part verification can fail
+                // between segments. Never publish a partial batch.
+                val part = (completed.size + 1).coerceAtMost(jobs.size)
+                emit(TranscodeState.Error(
+                    "Couldn’t convert part $part of ${jobs.size}. Check free space and try again. Nothing was posted.",
+                    failure
+                ))
+            } finally {
+                if (completed.size != jobs.size) {
+                    jobs.forEach { job -> runCatching { job.outputFile.delete() } }
+                }
             }
         }
     }

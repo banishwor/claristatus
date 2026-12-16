@@ -267,13 +267,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var thumbnailJob: Job? = null
 
+    private val pickGeneration = com.claristatus.app.domain.PickGeneration()
+    private val _quick = MutableStateFlow<QuickPick?>(null)
+    internal val quick = _quick.asStateFlow()
+    private var picking: Job? = null
+
+    private fun invalidatePick(): Long {
+        val token = pickGeneration.advance()
+        picking?.cancel()
+        _isLoadingMetadata.value = false
+        _quick.value?.release()
+        _quick.value = null
+        return token
+    }
+
     fun onVideoPicked(uri: Uri) {
         // Blocked while Saved -> Post is preparing: the preparing
         // clip must not be overwritten, nor overwrite this pick.
-        if (_isPreparingCapCraftExport.value) return
+        if (_isPreparingCapCraftExport.value || batchActive) return
         val generation = ++selectionGeneration
+        val token = invalidatePick()
+        _selectedUri.value = null
+        _metadata.value = null
+        _bgFrameBitmap.value = null
+        _autoConvertFromSaved.value = false
+        thumbnailJob?.cancel()
         clearEditState()
-        viewModelScope.launch {
+        picking = viewModelScope.launch {
             _isLoadingMetadata.value = true
             _durationError.value = null
             _metadataError.value = null
@@ -282,8 +302,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = try {
                 metadataExtractor.extract(uri)
             } finally {
-                if (generation == selectionGeneration) _isLoadingMetadata.value = false
+                if (pickGeneration.current(token)) _isLoadingMetadata.value = false
             }
+            if (!pickGeneration.current(token)) return@launch
 
             if (generation != selectionGeneration) return@launch
             result.onFailure { error ->
@@ -302,6 +323,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     return@onSuccess
                 }
 
+                // Framing belongs to this pick. A previous landscape intro must not
+                // shift split boundaries on a new portrait clip.
+                _framingMode.value = LandscapeFramingMode.FIT
+                _rotationAngle.value = RotationAngle.CLOCKWISE_90
+                _addRotationIntro.value = false
+                _quick.value = QuickPick(getApplication<Application>(), uri, meta)
                 _selectedUri.value = uri
                 _metadata.value = meta
                 _selectedPartIndex.value = 1
@@ -317,7 +344,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         targetWidth = 480,
                         targetHeight = 640
                     )
-                    _bgFrameBitmap.value = frame
+                    if (pickGeneration.current(token)) _bgFrameBitmap.value = frame
                 }
 
                 // 2. Calculate initial split segments
@@ -380,6 +407,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         updatePreset()
 
         thumbnailJob?.cancel()
+        // Quick Post has its own filmstrip. Avoid decoding unused part thumbnails.
+        if (_quick.value != null) return
         thumbnailJob = viewModelScope.launch {
             // Short debounce to prevent disk thrashing while dragging slider
             kotlinx.coroutines.delay(100L)
@@ -578,6 +607,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showHomeError("Conversion is in progress. Wait for it to finish, then tap Retry.", retryable = true)
             return
         }
+        invalidatePick()
         // No selection is the home-editor case (approved UI spec):
         // the export itself becomes the selection for conversion.
         val generation = ++selectionGeneration
@@ -773,11 +803,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             context = context,
             sourceUri = uri,
             segments = segments,
-            preset = _currentPreset.value,
+            preset = _quick.value?.quality?.applyTo(_currentPreset.value) ?: _currentPreset.value,
             sourceWidth = _metadata.value?.displayWidth ?: 0,
             sourceHeight = _metadata.value?.displayHeight ?: 0,
             framingMode = _framingMode.value,
-            rotationAngle = _rotationAngle.value
+            // Quick Post labels and Compose use clockwise degrees. The service
+            // forwards this angle to Media3, where positive means counterclockwise.
+            rotationAngle = if (_quick.value != null && _framingMode.value == LandscapeFramingMode.ROTATE) {
+                _rotationAngle.value.flipped()
+            } else _rotationAngle.value
         )
         batchActive = true
         _companionSentFileKeys.value = emptySet()
@@ -786,8 +820,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             currentPart = 1,
             totalParts = segments.size
         )
-        ContextCompat.startForegroundService(context, intent)
-        bindToService(context)
+        try {
+            ContextCompat.startForegroundService(context, intent)
+            bindToService(context)
+        } catch (failure: RuntimeException) {
+            batchActive = false
+            _transcodeState.value = TranscodeState.Idle
+            return false
+        }
         return true
     }
 
@@ -808,6 +848,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        invalidatePick()
         super.onCleared()
         serviceStateJob?.cancel()
         if (serviceBound) {
@@ -1584,6 +1625,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun reset() {
+        invalidatePick()
         cancelCompression()
         clearEditState()
         _selectedUri.value = null

@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
                 val companionSendUiState by viewModel.companionSendUiState.collectAsState()
                 val companionSentFileKeys by viewModel.companionSentFileKeys.collectAsState()
                 // Combined build: parts queued for on-phone Rust posting.
-                var rustPostParts by remember { mutableStateOf<List<RustPostPart>?>(null) }
+                var rustPostParts by remember(quickPick) { mutableStateOf<List<RustPostPart>?>(null) }
 
                 val photoPickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.PickVisualMedia()
@@ -812,7 +812,8 @@ class MainActivity : ComponentActivity() {
                 rustPostParts?.let { parts ->
                     RustPostDialog(
                         parts = parts,
-                        onDismiss = { rustPostParts = null }
+                        onDismiss = { rustPostParts = null },
+                        quick = quickPick
                     )
                 }
 

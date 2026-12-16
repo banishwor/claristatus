@@ -369,15 +369,16 @@ back
 sleep 2
 shot 03_picker_after_back
 
-# ---- Bonus: try to actually pick the generated clip ----
-EDITOR_REACHED=0
-if [ "$VIDEO_PUSHED" = "1" ]; then
+# A generated video is the only fixture. Never touch Post HD or a recipient.
+pick_recent_video() {
+  local prefix="$1" coords
+  [ "$VIDEO_PUSHED" = "1" ] || { log "QUICK_EDIT_$prefix=0 no fixture"; return 1; }
   tap_quick_post
   sleep 3
   # First Recent thumbnail centre (below picker header; ~180,730 on
   # the 720x1280 walk frame). Wait for grid to render first.
   sleep 3
-  shot 03b_picker_grid; dumpwin 03b_picker_grid
+  shot ${prefix}_picker_grid; dumpwin ${prefix}_picker_grid
   # Tap centre of first clickable video thumbnail from dump bounds
   # (screen size reporting is unreliable on this emulator profile).
   grab_dump
@@ -398,49 +399,79 @@ PYEOF
   if [ -n "$coords" ]; then adb shell input tap $coords; log "TAP thumbnail bounds centre -> $coords"; sleep 2; else log "MISS thumbnail node"; tap_frac 164 760; fi
   sleep 4
   grab_dump
-  if grep -q "Trim Video" /tmp/dump.xml 2>/dev/null || grep -q "Split Time" /tmp/dump.xml 2>/dev/null; then
-    EDITOR_REACHED=1
-    log "BONUS: editor card reached with generated clip"
-    shot 04_editor_card
-    dumpwin 04_editor_card
-    if tap_text "Trim Video"; then
-      sleep 3
-      shot 05_trim_dialog
-      dumpwin 05_trim_dialog
-      tap_text "Done" || back
-      sleep 2
-    else
-      log "BONUS: Trim Video control not tappable from editor"
-    fi
-    # Edit step: filter + speed + text, then Apply (runtime proof).
-    EDIT_APPLIED=0
-    if tap_text "Edit"; then
-      sleep 3; shot 06a_edit_dialog; dumpwin 06a_edit_dialog
-      adb shell input swipe 360 900 360 400 300; sleep 2
-      tap_text "Vivid" || true
-      tap_text "1.5x" || true
-      if tap_text "Type a caption"; then adb shell input text "WalkTest"; sleep 1; adb shell input keyevent 4; sleep 1; fi
-      shot 06b_edit_selected; dumpwin 06b_edit_selected
-      adb shell input swipe 360 900 360 400 300; sleep 2
-      if tap_text "Apply edit"; then
-        for i in $(seq 1 18); do sleep 5; grab_dump; grep -q "Edited:" /tmp/dump.xml && { EDIT_APPLIED=1; break; }; done
-      fi
-      shot 06c_edit_applied; dumpwin 06c_edit_applied
-    fi
-    log "EDIT_APPLIED=$EDIT_APPLIED"
-    # Trim after edit (order proof): trim dialog still opens.
-    if tap_text "Trim Video"; then sleep 3; shot 06d_trim_after_edit; dumpwin 06d_trim_after_edit; tap_text "Done" || back; sleep 2; log "TRIM_AFTER_EDIT=1"; else log "TRIM_AFTER_EDIT=0"; fi
-    tap_text "720p" || true
-    sleep 2
-    shot 06_editor_after_quality_tap
-    back   # BackHandler with a video selected resets to home
-    sleep 2
-  else
-    log "BONUS: editor NOT reached — generated clip not pickable in the photo picker (likely media scan); editor/trim/companion screens remain unwalked"
-    back || true
-    sleep 1
+  if ! grep -q "Basic edit" /tmp/dump.xml; then
+    log "QUICK_EDIT_$prefix=0 no preview"
+    back
+    return
   fi
-fi
+}
+
+# On this 320 dpi profile, 48 dp is 96 px and navigation starts at y=1232.
+# Require the complete 58 dp action and keep all four portrait rows visible.
+check_quality() {
+  python3 - "emulator_dumps/$1.xml" <<'PYEOF'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1])
+for label in ("Classic", "Standard", "High", "Maximum", "Done"):
+    target = next(n for n in root.iter("node") if n.get("clickable") == "true"
+                  and any(t.get("text") == label for t in n.iter("node")))
+    x, y, right, bottom = map(int, re.findall(r"[0-9]+", target.get("bounds")))
+    assert right - x >= 96 and bottom - y >= (116 if label == "Done" else 96), label
+    assert y >= 44 and bottom <= 1232, label
+PYEOF
+}
+
+walk_quick_edit() {
+  local prefix="$1" tool
+  pick_recent_video "$prefix" || return 1
+  EDITOR_REACHED=1
+  shot "${prefix}_entry"; dumpwin "${prefix}_entry"
+  if tap_text "Classic"; then
+    shot "${prefix}_quality"; dumpwin "${prefix}_quality"
+    check_quality "${prefix}_quality" || { log "QUALITY_$prefix=0 clipped"; exit 1; }
+    tap_text "Done" || exit 1
+  else
+    exit 1
+  fi
+  tap_text "Basic edit" || { log "QUICK_EDIT_$prefix=0 entry"; back; return; }
+  # Trim is the initial panel. A prefix tap on "Trim" also matches the range slider.
+  shot "${prefix}_Trim"; dumpwin "${prefix}_Trim"
+  for tool in Text Filter Speed Music; do
+    tap_text "$tool" || { log "QUICK_EDIT_$prefix=0 missing $tool"; back; back; return; }
+    if [ "$tool" = "Filter" ]; then tap_text "Warm" || log "MISS Warm"; fi
+    if [ "$tool" = "Speed" ]; then tap_text "2×" || log "MISS double speed"; fi
+    sleep 2
+    shot "${prefix}_$tool"; dumpwin "${prefix}_$tool"
+  done
+  back
+  # Require a rendered frame of the edited snapshot, not just an enabled button.
+  for attempt in $(seq 1 10); do
+    grab_dump
+    grep -q 'content-desc="Edited video"' /tmp/dump.xml && break
+    sleep 1
+  done
+  shot "${prefix}_back"; dumpwin "${prefix}_back"
+  if grep -q "Edit again" "emulator_dumps/${prefix}_back.xml" && tap_text "Discard edits"; then
+    shot "${prefix}_discard"; dumpwin "${prefix}_discard"
+    if grep -q "Discard all edits" "emulator_dumps/${prefix}_discard.xml" && tap_text "Discard edits"; then
+      grab_dump
+      if grep -q "Basic edit" /tmp/dump.xml &&
+         grep -q "8.00 s" /tmp/dump.xml &&
+         grep -q "8.00 s" "emulator_dumps/${prefix}_Trim.xml" &&
+         grep -q "Intensity" "emulator_dumps/${prefix}_Filter.xml" &&
+         grep -q "4.00 s" "emulator_dumps/${prefix}_back.xml" &&
+         grep -q 'content-desc="Edited video"' "emulator_dumps/${prefix}_back.xml"; then
+        log "QUICK_EDIT_${prefix}=1 Warm + 2x preview, discard restored 8s"
+        back
+        return
+      fi
+    fi
+  fi
+  log "QUICK_EDIT_$prefix=0 return or discard"
+  back
+}
+EDITOR_REACHED=0
+walk_quick_edit 04_quick
 log "EDITOR_REACHED=$EDITOR_REACHED"
 
 # ---- Editor Post HD/Export bar (New video -> pick clip -> editor) ----
@@ -625,6 +656,48 @@ else
   log "ALL_TOOLS_FONT130=0 (View all not tappable at font130)"
 fi
 capture_settings 08b_settings_font130
+walk_quick_edit 08d_quick_font130
+if grep -q "^QUICK_EDIT_04_quick=1 " "$LOG" && grep -q "^QUICK_EDIT_08d_quick_font130=1 " "$LOG"; then
+  log "EDIT_APPLIED=1"
+else
+  log "EDIT_APPLIED=0"
+fi
+# Add the newest clip only after the portrait walks. The moving time marker
+# and asymmetric color bars make letterboxing, crop and rotation distinguishable.
+walk_classic_framing() {
+  local mode file=/sdcard/DCIM/Camera/quick_landscape.mp4
+  ffmpeg -y -v error -f lavfi -i testsrc=duration=6:size=1280x720:rate=30 \
+    -c:v libx264 -pix_fmt yuv420p /tmp/quick_landscape.mp4 || return 1
+  adb push /tmp/quick_landscape.mp4 "$file" || return 1
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$file" || return 1
+  sleep 8
+  pick_recent_video 09_landscape || return 1
+  for mode in Fit Crop Rotate; do
+    tap_text "Classic" || return 1
+    tap_text "$mode" || return 1
+    shot "09_landscape_${mode}_sheet"
+    dumpwin "09_landscape_${mode}_sheet"
+    grep -q 'Landscape framing' "emulator_dumps/09_landscape_${mode}_sheet.xml" || return 1
+    tap_text "Done" || return 1
+    shot "09_landscape_$mode"
+    dumpwin "09_landscape_$mode"
+    grep -q "text=\"$mode ▾\"" "emulator_dumps/09_landscape_$mode.xml" || return 1
+    grep -q 'text="Classic"' "emulator_dumps/09_landscape_$mode.xml" || return 1
+  done
+  grep -q '90° Clockwise' emulator_dumps/09_landscape_Rotate_sheet.xml || return 1
+  tap_text "Classic" || return 1
+  tap_text "90° Clockwise" || return 1
+  shot 09_landscape_CCW_sheet
+  dumpwin 09_landscape_CCW_sheet
+  grep -q '90° Counter-Clockwise' emulator_dumps/09_landscape_CCW_sheet.xml || return 1
+  tap_text "Done" || return 1
+  shot 09_landscape_CCW
+  dumpwin 09_landscape_CCW
+  grep -q 'Rotate ▾' emulator_dumps/09_landscape_CCW.xml || return 1
+  log "CLASSIC_FRAMING=1 Fit Crop Rotate CW and CCW at font130"
+}
+
+walk_classic_framing || { log "CLASSIC_FRAMING=0"; exit 1; }
 adb shell settings put system font_scale 1.0
 
 log "WALK DONE"

@@ -14,6 +14,11 @@ internal class BitrateCeilingExceeded(val meanBps: Long, val capBps: Int) :
             .format(meanBps / 1_000_000.0, capBps / 1_000_000.0)
     )
 
+internal fun BitrateCeilingExceeded.quickMessage(): String =
+    "Video averaged %.2f Mbps after retries. The limit is %.2f Mbps. Try a lower quality.".format(
+        meanBps / 1_000_000.0, capBps / 1_000_000.0
+    )
+
 /** Next encoder target after a mean overshoot: scale by cap/mean with a
  * safety margin, always step down at least 5%, never below 40% of the
  * preset target. Null when already at the floor. */
@@ -106,4 +111,27 @@ internal fun verifyStatus(file: File, w: Int, h: Int, preset: CompressionPreset,
     } finally {
         reader.release()
     }
+}
+
+/** The unedited path still uses the foreground converter. Gate only the
+ * newly offered rates, using the same mean video ceiling as Route B. */
+internal fun checkQuickMean(file: File, cap: Int) {
+    val extractor = MediaExtractor()
+    try {
+        extractor.setDataSource(file.path)
+        val video = (0 until extractor.trackCount).first {
+            extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME) == "video/avc"
+        }
+        val durationUs = extractor.getTrackFormat(video).getLong(MediaFormat.KEY_DURATION)
+        check(durationUs > 0L) { "Missing video duration" }
+        extractor.selectTrack(video)
+        var bytes = 0L
+        while (extractor.sampleTrackIndex == video) {
+            bytes += extractor.sampleSize
+            if (!extractor.advance()) break
+        }
+        check(bytes > 0L) { "Empty video" }
+        val mean = bytes * 8_000_000L / durationUs
+        if (mean > cap) throw BitrateCeilingExceeded(mean, cap)
+    } finally { extractor.release() }
 }

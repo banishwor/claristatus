@@ -43,7 +43,7 @@ flowchart LR
 - [ ] **Route B Post HD one encode** — CapCraft compositor frames/PCM → ClariStatus exact encoder, spike proof first (text/filter/effects/transition/speed/audio, exact FHD/HD, splits, A/V sync). Owner: Lucy · Verify: Sophi/Friday.
 - [ ] **Saved → Post auto-convert** — PR #80 merged main `5e9ea83`; race follow-up (Lucy): preparing state + generation guard so a Quick Post pick mid-preparation cannot be overwritten/auto-convert the wrong clip, Friday, Sophi reviews, encode untouched, phone proof next build.
 - [ ] **PR #78 connection state** — HOLD, Lucy fix round (RESUMING=WAIT, compile fix, ROADMAP).
-- [ ] **Step 4 Quick Post basic edit** — checklist locked, sophi builds after Route B/r16 verdict.
+- [x] **Step 4 Quick Post basic edit** — PR #85, Bani phone verdict 2026-12-16 everything working; trim/text/filter/speed plus local music, Classic default, opt-in 4/8/12 Mbps, r19.
 
 - [x] **Step 3: Post HD + hero/tools** — merged PR #76 main `49c584e`, r16 published; Bani phone verdict: Post HD double-encode + Saved→Post landing issues (below). — editor Post HD (export intermediate → convert → Post to Status/Send HD, no Saved page) beside Export (Saved page + Post to WhatsApp from saved file); hero identity/WhatsApp-green/badge, chip "WhatsApp · Connected", shorter edge-to-edge hero, 5 tools + View all, Quick Post pinned "Convert • HD status"; encode untouched. Owner: Friday · Review: Sophi · screenshot vote before merge/APK. Then step 4 Quick Post basic edit (trim/text/filter/speed).
 - [x] **Step 2: CapCraft folder import** — merged 2026-12-15 PR #75, main `c62f6ab`; submodule dropped, editor imported at `d06b7e6` under `capcraft/`, provenance/AGPL notices intact, Friday audit PASS, exact-head CI green.
@@ -66,7 +66,7 @@ flowchart LR
 
 ## Later / parked
 
-- [ ] Quick Path basic editing from CapCraft tools (trim/text/filter/speed) — after session/timeline fixes
+- [ ] Quick Post basic editing from CapCraft tools (trim/text/filter/speed/music) — see Step 4
 - [ ] Hosted companion + "Host with your AI agent" setup — fallback only, address editable, never hardcoded ([PR #17](https://github.com/banishwor/claristatus/pull/17))
 - [ ] Cleanup: remove spike/debug screens, proper app identity, close superseded PRs (#20, #23, #24, #25, #53)
 - [ ] Decide: build workflows permanent vs delete test/spike workflows

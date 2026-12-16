@@ -137,7 +137,8 @@ class Media3VideoTranscoder(private val context: Context) {
             val encoderFactory = statusEncoderFactory(context, preset)
 
             // 4. Build Transformer instance
-            val transformer = Transformer.Builder(context)
+            lateinit var transformer: Transformer
+            transformer = Transformer.Builder(context)
                 .setMuxerFactory(DefaultMuxer.Factory())
                 .setEncoderFactory(encoderFactory)
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
@@ -146,6 +147,7 @@ class Media3VideoTranscoder(private val context: Context) {
                 .addListener(object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                         Log.i("ClariStatus", "Transcode complete: ${outputFile.name} (raw size: ${outputFile.length()} bytes)")
+                        if (activeTransformer !== transformer) return
                         stopProgressPolling()
                         activeTransformer = null
 
@@ -176,6 +178,7 @@ class Media3VideoTranscoder(private val context: Context) {
                         exportException: ExportException
                     ) {
                         Log.e("ClariStatus", "Transcode export error: ${exportException.errorCodeName}", exportException)
+                        if (activeTransformer !== transformer) return
                         stopProgressPolling()
                         activeTransformer = null
                         if (continuation.isActive) {
@@ -189,16 +192,27 @@ class Media3VideoTranscoder(private val context: Context) {
 
             continuation.invokeOnCancellation {
                 Log.w("ClariStatus", "Transcode cancelled via coroutine cancellation")
-                transformer.cancel()
-                stopProgressPolling()
-                activeTransformer = null
+                // Cancellation may arrive off the application looper or after
+                // the next part has started. Only tear down this part.
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (activeTransformer === transformer) cancelCurrentJob()
+                }
             }
 
             // 5. Start progress polling on Main dispatcher
             val progressHolder = ProgressHolder()
             progressPollingJob = launch(Dispatchers.Main) {
-                while (isActive) {
-                    val state = transformer.getProgress(progressHolder)
+                while (isActive && activeTransformer === transformer) {
+                    val state = try {
+                        transformer.getProgress(progressHolder)
+                    } catch (failure: RuntimeException) {
+                        if (activeTransformer === transformer) {
+                            activeTransformer = null
+                            runCatching { transformer.cancel() }
+                            if (continuation.isActive) continuation.resume(Result.failure(failure))
+                        }
+                        return@launch
+                    }
                     if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
                         val progress = progressHolder.progress.coerceIn(0, 100)
                         onProgress(progress)
@@ -227,8 +241,11 @@ class Media3VideoTranscoder(private val context: Context) {
      */
     fun cancelCurrentJob() {
         stopProgressPolling()
-        activeTransformer?.cancel()
+        val previous = activeTransformer
         activeTransformer = null
+        runCatching { previous?.cancel() }.onFailure {
+            Log.w("ClariStatus", "Could not release the previous conversion", it)
+        }
     }
 
     private fun stopProgressPolling() {

@@ -42,11 +42,13 @@ internal suspend fun prepareStatus(
     // 4/8/12 Mbps, default 8 in UI. Cap = chosen +10%. Request 0.80x
     // chosen: phone VBR overshoots request >22% (Bani r17 + 0.90x test:
     // 1 retry always), so mean lands near chosen single-go; retry loop remains.
-    qualityTargetBps: Int? = null
+    qualityTargetBps: Int? = null,
+    quickQuality: QuickQuality = QuickQuality.CLASSIC
 ): List<PreparedStatus> {
     val splitMs = if (fhd) 30_000L else 60_000L
     val resolved = TargetConfigResolver.resolvePreset(durationMs = splitMs)
-    val base = if (fhd && qualityTargetBps != null) resolved.copy(
+    val base = if (quickQuality != QuickQuality.CLASSIC) quickQuality.requestPreset(resolved)
+    else if (fhd && qualityTargetBps != null) resolved.copy(
         targetBitrateBps = qualityTargetBps * 4 / 5,
         maxBitrateBps = qualityTargetBps + qualityTargetBps / 10
     ) else resolved

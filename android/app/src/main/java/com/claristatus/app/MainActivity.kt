@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                val quickPick by viewModel.quick.collectAsState()
                 val selectedUri by viewModel.selectedUri.collectAsState()
                 LaunchedEffect(selectedUri, pendingCapCraftEdit) {
                     val uri = selectedUri
@@ -366,6 +367,27 @@ class MainActivity : ComponentActivity() {
                                     viewModel.onCapCraftExported(exportedPath, autoConvert)
                                 }
                             )
+                        } else if (quickPick != null) {
+                            val pick = requireNotNull(quickPick)
+                            // Release the preview decoder while the service encodes successive parts.
+                            if (pick.active && pick.uri == selectedUri && transcodeState !is TranscodeState.Processing) key(pick) {
+                                QuickPostScreen(
+                                    pick, qualityOption == "1080p",
+                                    ClassicFraming(framingMode, rotationAngle, addRotationIntro,
+                                        viewModel::setFramingMode, viewModel::toggleRotationAngle, viewModel::setAddRotationIntro),
+                                    bgFrameBitmap,
+                                    onResolution = { viewModel.onQualityOptionSelected(if (it) "1080p" else "720p") },
+                                    onChange = {
+                                        photoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                        )
+                                    },
+                                    onClose = { if (viewModel.quick.value === pick) viewModel.reset() },
+                                    onOriginal = {
+                                        viewModel.quick.value === pick && viewModel.startBatchCompression(context)
+                                    }
+                                )
+                            }
                         } else {
                             // 2. Video Selected: Blurred Static Background Frame + PureStatus Bottom Card
                             Box(modifier = Modifier.fillMaxSize()) {

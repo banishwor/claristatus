@@ -198,9 +198,26 @@ fun RustPostDialog(
                         color = ErrorRed,
                         fontWeight = FontWeight.Bold
                     )
-                } else if (!connected && connection.action == PostAction.WAIT && connection != HomeConnection.RESUMING) {
+                } else if (!connected && connection.action == PostAction.WAIT) {
                     Text(connection.label, color = TextPrimary, fontWeight = FontWeight.Bold)
                     connection.recoveryHelp?.let { Text(it, color = TextSecondary) }
+                    if (pairCode.isNotEmpty()) {
+                        val remaining = kv(stateRaw, "pair_code_remaining_s")
+                        Text(
+                            "Pair code: $pairCode" +
+                                (remaining?.let { "  (expires in ${it}s)" } ?: ""),
+                            color = TextPrimary,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            "Enter it in WhatsApp > Linked devices > Link " +
+                                "with phone number instead.",
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
                 } else if (!connected) {
                     // Pairing: once, then the session persists.
                     OutlinedTextField(

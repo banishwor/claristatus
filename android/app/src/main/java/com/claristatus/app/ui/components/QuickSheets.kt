@@ -35,26 +35,33 @@ internal fun PrimaryAction(label: String, enabled: Boolean = true, send: Boolean
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun QuickSheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun QuickSheet(title: String, close: () -> Unit, footer: (@Composable () -> Unit)? = null,
+                        content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color.White, contentColor = Color(0xff142523),
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
         dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 8.dp).size(40.dp, 4.dp)
             .background(Color(0xffdde4e4), CircleShape)) }) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        // Reserve space for the action before measuring the scrolling rows.
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false)
+            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp)
                 IconButton(onClick = close) { Icon(Icons.Default.Close, "Close") }
             }
             content()
-            Spacer(Modifier.height(22.dp))
+            if (footer == null) Spacer(Modifier.height(22.dp))
+        }
+        if (footer != null) {
+            Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 6.dp,
+                bottom = if (compactStage) 10.dp else 22.dp)) { footer() }
         }
     }
 }
 
 @Composable
 private fun Segments(labels: List<String>, selected: Int, choose: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp)
+    Row(Modifier.fillMaxWidth().padding(vertical = if (compactStage) 5.dp else 11.dp)
         .background(Color(0xffe9edf1), RoundedCornerShape(11.dp)).padding(3.dp)) {
         labels.forEachIndexed { i, label ->
             Box(Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
@@ -71,7 +78,7 @@ private fun Segments(labels: List<String>, selected: Int, choose: (Int) -> Unit)
 internal fun QualitySheet(pick: QuickPick, fhd: Boolean, duration: Long, framing: ClassicFraming?,
                           onResolution: (Boolean) -> Unit, close: () -> Unit) {
     val split = if (fhd) 30_000L else 60_000L
-    QuickSheet("Video quality", close) {
+    QuickSheet("Video quality", close, footer = { PrimaryAction("Done", click = close) }) {
         Segments(listOf("FHD · 30 s", "HD · 60 s"), if (fhd) 0 else 1) { onResolution(it == 0) }
         if (framing != null) {
             Text("Landscape framing", fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -92,10 +99,10 @@ internal fun QualitySheet(pick: QuickPick, fhd: Boolean, duration: Long, framing
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(15.dp))
                 .background(if (chosen) Color(0xffe1f9ee) else Color.White)
                 .selectable(chosen) { pick.quality = option }.heightIn(min = 64.dp)
-                .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                .padding(horizontal = 12.dp, vertical = if (compactStage) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(option.label, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = tint)
-                    Text(rate.toString().removeSuffix(".0") + " Mbps", color = Color(0xff536261), fontSize = 13.sp)
+                    Text(option.label, lineHeight = 19.sp, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = tint)
+                    Text(rate.toString().removeSuffix(".0") + " Mbps", color = Color(0xff536261), lineHeight = 17.sp, fontSize = 13.sp)
                 }
                 Text(estimate(option, split, duration), color = tint, fontSize = 13.sp)
                 Spacer(Modifier.width(10.dp))
@@ -104,8 +111,7 @@ internal fun QualitySheet(pick: QuickPick, fhd: Boolean, duration: Long, framing
             }
         }
         Text("Sizes are estimates for the full video. FHD splits at 30 seconds, HD at 60.",
-            modifier = Modifier.padding(top = 10.dp, bottom = 20.dp), color = Color(0xff536261), fontSize = 13.sp)
-        PrimaryAction("Done", click = close)
+            modifier = Modifier.padding(vertical = if (compactStage) 4.dp else 10.dp), color = Color(0xff536261), lineHeight = 17.sp, fontSize = 13.sp)
     }
 }
 

@@ -370,9 +370,9 @@ sleep 2
 shot 03_picker_after_back
 
 # A generated video is the only fixture. Never touch Post HD or a recipient.
-walk_quick_edit() {
-  local prefix="$1" coords tool
-  [ "$VIDEO_PUSHED" = "1" ] || { log "QUICK_EDIT_$prefix=0 no fixture"; return; }
+pick_recent_video() {
+  local prefix="$1" coords
+  [ "$VIDEO_PUSHED" = "1" ] || { log "QUICK_EDIT_$prefix=0 no fixture"; return 1; }
   tap_quick_post
   sleep 3
   # First Recent thumbnail centre (below picker header; ~180,730 on
@@ -404,11 +404,34 @@ PYEOF
     back
     return
   fi
+}
+
+# On this 320 dpi profile, 48 dp is 96 px and navigation starts at y=1232.
+# Require the complete 58 dp action and keep all four portrait rows visible.
+check_quality() {
+  python3 - "emulator_dumps/$1.xml" <<'PYEOF'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1])
+for label in ("Classic", "Standard", "High", "Maximum", "Done"):
+    target = next(n for n in root.iter("node") if n.get("clickable") == "true"
+                  and any(t.get("text") == label for t in n.iter("node")))
+    x, y, right, bottom = map(int, re.findall(r"[0-9]+", target.get("bounds")))
+    assert right - x >= 96 and bottom - y >= (116 if label == "Done" else 96), label
+    assert y >= 44 and bottom <= 1232, label
+PYEOF
+}
+
+walk_quick_edit() {
+  local prefix="$1" tool
+  pick_recent_video "$prefix" || return 1
   EDITOR_REACHED=1
   shot "${prefix}_entry"; dumpwin "${prefix}_entry"
   if tap_text "Classic"; then
     shot "${prefix}_quality"; dumpwin "${prefix}_quality"
-    back
+    check_quality "${prefix}_quality" || { log "QUALITY_$prefix=0 clipped"; exit 1; }
+    tap_text "Done" || exit 1
+  else
+    exit 1
   fi
   tap_text "Basic edit" || { log "QUICK_EDIT_$prefix=0 entry"; back; return; }
   # Trim is the initial panel. A prefix tap on "Trim" also matches the range slider.
@@ -639,6 +662,32 @@ if grep -q "^QUICK_EDIT_04_quick=1 " "$LOG" && grep -q "^QUICK_EDIT_08d_quick_fo
 else
   log "EDIT_APPLIED=0"
 fi
+# Add the newest clip only after the portrait walks. The moving time marker
+# and asymmetric color bars make letterboxing, crop and rotation distinguishable.
+walk_classic_framing() {
+  local mode file=/sdcard/DCIM/Camera/quick_landscape.mp4
+  ffmpeg -y -v error -f lavfi -i testsrc=duration=6:size=1280x720:rate=30 \
+    -c:v libx264 -pix_fmt yuv420p /tmp/quick_landscape.mp4 || return 1
+  adb push /tmp/quick_landscape.mp4 "$file" || return 1
+  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$file" || return 1
+  sleep 8
+  pick_recent_video 09_landscape || return 1
+  for mode in Fit Crop Rotate; do
+    tap_text "Classic" || return 1
+    tap_text "$mode" || return 1
+    shot "09_landscape_${mode}_sheet"
+    dumpwin "09_landscape_${mode}_sheet"
+    grep -q 'Landscape framing' "emulator_dumps/09_landscape_${mode}_sheet.xml" || return 1
+    tap_text "Done" || return 1
+    shot "09_landscape_$mode"
+    dumpwin "09_landscape_$mode"
+    grep -q "text=\"$mode ▾\"" "emulator_dumps/09_landscape_$mode.xml" || return 1
+    grep -q 'text="Classic"' "emulator_dumps/09_landscape_$mode.xml" || return 1
+  done
+  log "CLASSIC_FRAMING=1 Fit Crop Rotate at font130"
+}
+
+walk_classic_framing || { log "CLASSIC_FRAMING=0"; exit 1; }
 adb shell settings put system font_scale 1.0
 
 log "WALK DONE"

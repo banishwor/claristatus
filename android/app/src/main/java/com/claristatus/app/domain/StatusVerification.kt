@@ -14,6 +14,11 @@ internal class BitrateCeilingExceeded(val meanBps: Long, val capBps: Int) :
             .format(meanBps / 1_000_000.0, capBps / 1_000_000.0)
     )
 
+internal fun BitrateCeilingExceeded.quickMessage(): String =
+    "Video averaged %.2f Mbps after retries. The limit is %.2f Mbps. Try a lower quality.".format(
+        meanBps / 1_000_000.0, capBps / 1_000_000.0
+    )
+
 /** Next encoder target after a mean overshoot: scale by cap/mean with a
  * safety margin, always step down at least 5%, never below 40% of the
  * preset target. Null when already at the floor. */

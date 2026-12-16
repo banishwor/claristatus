@@ -23,6 +23,7 @@ import com.claristatus.app.data.model.TrimRange
 import com.claristatus.app.domain.Media3VideoTranscoder
 import kotlinx.coroutines.CancellationException
 import com.claristatus.app.domain.BitrateCeilingExceeded
+import com.claristatus.app.domain.quickMessage
 import com.claristatus.app.domain.retryTargetBps
 import com.claristatus.app.domain.checkQuickMean
 import kotlinx.coroutines.ensureActive
@@ -397,9 +398,10 @@ class CompressionService : Service() {
                 // Setup, a returned Result failure, or part verification can fail
                 // between segments. Never publish a partial batch.
                 val part = (completed.size + 1).coerceAtMost(jobs.size)
+                val reason = if (failure is BitrateCeilingExceeded) failure.quickMessage()
+                    else "Check the video and free space, then retry."
                 emit(TranscodeState.Error(
-                    "Couldn’t convert part $part of ${jobs.size}. Check free space and try again. Nothing was posted.",
-                    failure
+                    "Couldn’t convert part $part of ${jobs.size}. $reason Nothing was posted.", failure
                 ))
             } finally {
                 if (completed.size != jobs.size) {

@@ -70,11 +70,14 @@ internal fun QuickPostScreen(
     val split = if (fhd) 30_000L else 60_000L
     val duration = e.durationUs + intro * 1000
     val valid = e.frames <= 7200L
-    val count = when {
-        !valid -> 0
-        e.changed -> statusRanges(e.frames, split).size
-        else -> VideoSplitter.calculateSplitsForRange(TrimRange(0L, e.sourceMs), split, intro).size
+    val partTimes = when {
+        !valid -> emptyList()
+        e.changed -> statusRanges(e.frames, split).map { it.durationUs }
+        else -> VideoSplitter.calculateSplitsForRange(TrimRange(0L, e.sourceMs), split, intro).map {
+            (it.trimRange.durationMs + if (it.hasIntroAnimation) intro else 0L) * 1000L
+        }
     }
+    val count = partTimes.size
     val format = if (fhd) "FHD" else "HD"
     val player = remember(pick) { Playback() }
     var quality by remember { mutableStateOf(false) }
@@ -148,8 +151,17 @@ internal fun QuickPostScreen(
                     }
                     if (valid) {
                         val parts = if (count == 1) "1 part" else "Auto-split into $count parts"
-                        val label = (if (dark) "$format · " else "") + "%.2f s · ".format(duration / 1e6) +
-                            parts + " · " + estimate(pick.quality, split, duration)
+                        val label = if (count > 1 && !dark) {
+                            val sizes = partTimes.groupingBy { it }.eachCount().entries.joinToString("\n") { (us, n) ->
+                                val each = if (n > 1) " each" else ""
+                                "$n × %.2f s · ".format(us / 1e6) + estimate(pick.quality, split, us) + each
+                            }
+                            "%.2f s · ".format(duration / 1e6) + parts +
+                                "\n$format · ${split / 1000} s parts · ${pick.quality.label}\n$sizes"
+                        } else {
+                            (if (dark) "$format · " else "") + "%.2f s · ".format(duration / 1e6) +
+                                parts + " · " + estimate(pick.quality, split, duration)
+                        }
                         Box(Modifier.fillMaxWidth().background(if (dark) Palette.Timeline else Color.White)
                             .heightIn(min = if (compactStage) { if (dark) 24.dp else 36.dp } else if (dark) 40.dp else 50.dp), contentAlignment = Alignment.Center) {
                             Text(label, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -178,7 +190,8 @@ internal fun QuickPostScreen(
             discard = false
         }
         if (error) AlertDialog(onDismissRequest = { error = false }, text = { Text("Couldn’t start preparation.") },
-            confirmButton = { TextButton(onClick = { error = false }) { Text("Back to preview") } })
+            confirmButton = { TextButton(onClick = { error = !pick.active || !onOriginal() }) { Text("Retry") } },
+            dismissButton = { TextButton(onClick = { error = false }) { Text("Back to preview") } })
         if (preparing) QuickPrepare(pick, e, fhd, onClose) { preparing = false }
     }
 }
@@ -195,13 +208,14 @@ private fun QuickPrepare(pick: QuickPick, edit: QuickEdit, fhd: Boolean, deliver
     val context = LocalContext.current.applicationContext
     var progress by remember { mutableFloatStateOf(0f) }
     var retryPart by remember { mutableStateOf<Int?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val failed = failure != null
     var attempt by remember { mutableIntStateOf(0) }
     var parts by remember { mutableStateOf<List<PreparedStatus>?>(null) }
     LaunchedEffect(attempt) {
         progress = 0f
         retryPart = null
-        failed = false
+        failure = null
         var files: List<PreparedStatus>? = null
         try {
             pick.timeline.use(edit) { session ->
@@ -212,9 +226,10 @@ private fun QuickPrepare(pick: QuickPick, edit: QuickEdit, fhd: Boolean, deliver
             check(pick.active && pick.edit == edit)
             parts = checkNotNull(files)
             files = null
-        } catch (_: TimeoutCancellationException) { failed = true }
+        } catch (_: TimeoutCancellationException) { failure = "Conversion timed out. Please retry." }
+        catch (over: BitrateCeilingExceeded) { failure = over.quickMessage() }
         catch (cancel: CancellationException) { throw cancel }
-        catch (_: Exception) { failed = true }
+        catch (_: Exception) { failure = "Check your video and free space, then retry." }
         finally { files?.forEach { it.file.delete() } }
     }
     DisposableEffect(Unit) { onDispose { parts?.forEach { it.file.delete() } } }
@@ -224,7 +239,7 @@ private fun QuickPrepare(pick: QuickPick, edit: QuickEdit, fhd: Boolean, deliver
             onDeliveredClose = delivered)
     } else QuickSheet(if (failed) "Couldn’t prepare video" else "Preparing video", close) {
         if (failed) {
-            Text("Check your media and free space. Your edits are still here. Nothing was posted.",
+            Text("$failure Your edits are still here. Nothing was posted.",
                 Modifier.padding(vertical = 16.dp), color = Color(0xff536261))
             PrimaryAction("Retry") { attempt++ }
         } else {

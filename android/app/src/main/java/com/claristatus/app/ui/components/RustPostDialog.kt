@@ -110,6 +110,7 @@ internal fun RustPostDialog(
     var manualError by remember { mutableStateOf<String?>(null) }
     var confirmContact by remember { mutableStateOf<Pair<String, String>?>(null) }
     var sentToContact by remember { mutableStateOf<Map<String, Set<Int>>>(emptyMap()) }
+    var sentCaptionToContact by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     fun apply(result: NativeResult, onOk: (String) -> Unit) {
         when (result) {
@@ -178,7 +179,7 @@ internal fun RustPostDialog(
             ) {
                 if (review && quick != null) {
                     QuickReview(parts, quick.quality.label, quick.caption, { quick.caption = it },
-                        postedParts.size, posting, closeDialog)
+                        postedParts.size, posting, closeDialog, captionLocked = postedParts.isNotEmpty())
                 } else {
                     Text(
                         if (pairingOnly) "Link WhatsApp" else "Post to WhatsApp Status",
@@ -388,6 +389,8 @@ internal fun RustPostDialog(
                         }
                     }
                     confirmContact?.let { contact ->
+                        if (0 in (sentToContact[contact.first] ?: emptySet()))
+                            Text("Caption already sent to this contact: \"${sentCaptionToContact[contact.first].orEmpty()}\" — retry resumes remaining parts, caption unchanged.", color = secondaryText, fontSize = 13.sp)
                         Text(
                             "Send HD to ${contact.second}?",
                             color = primaryText, fontWeight = FontWeight.Bold
@@ -400,10 +403,11 @@ internal fun RustPostDialog(
                                 scope.launch {
                                     val out = results.toMutableList()
                                     val already = sentToContact[contact.first] ?: emptySet()
+                                    val effectiveCaption = if (0 in already) sentCaptionToContact[contact.first] ?: caption else caption
                                     for ((index, part) in parts.withIndex()) {
                                         if (index in already) continue
                                         if (quick?.active == false) break
-                                        val evidence = sendPartToContact(context, part, contact.first, captionForPart(caption, index))
+                                        val evidence = sendPartToContact(context, part, contact.first, captionForPart(effectiveCaption, index))
                                         if (quick != null) {
                                             if (!evidence.startsWith("ok ")) {
                                                 deliveryNotice = "Part ${index + 1} wasn’t confirmed. Check WhatsApp before retrying."
@@ -417,6 +421,7 @@ internal fun RustPostDialog(
                                         }
                                         sentToContact = sentToContact +
                                             (contact.first to ((sentToContact[contact.first] ?: emptySet()) + index))
+                                        if (index == 0) sentCaptionToContact = sentCaptionToContact + (contact.first to effectiveCaption)
                                     }
                                     posting = false
                                     confirmContact = null

@@ -741,6 +741,11 @@ else
   log "ALL_TOOLS_FONT130=0 (View all not tappable at font130)"
 fi
 capture_settings 08b_settings_font130
+# Font130 Quick Post must open the picker, not the Link dialog: the
+# fixture was left not-started after the editor leg, so restore the
+# connected phase before tapping Quick Post (also covers Classic).
+walk_phase connected
+require_ui "Connected"
 walk_quick_edit 08d_quick_font130
 if grep -q "^QUICK_EDIT_04_quick=1 " "$LOG" && grep -q "^QUICK_EDIT_08d_quick_font130=1 " "$LOG"; then
   log "EDIT_APPLIED=1"

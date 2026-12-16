@@ -203,7 +203,7 @@ private fun QuickPrepare(pick: QuickPick, edit: QuickEdit, fhd: Boolean, deliver
         var files: List<PreparedStatus>? = null
         try {
             pick.timeline.use(edit) { session ->
-                files = prepareStatus(context, session, fhd, { progress = it }, pick.quality) { retryPart = it }
+                files = prepareStatus(context, session, fhd, { progress = it }, { retryPart = it }, quality = pick.quality)
             }
             ensureActive()
             check(pick.active && pick.edit == edit)

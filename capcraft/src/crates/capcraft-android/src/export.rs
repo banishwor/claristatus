@@ -64,6 +64,62 @@ pub fn suggested_bitrate_kbps(width: u32, height: u32, fps: u32) -> u32 {
     ((per_frame * f64::from(fps.max(1)) / 1000.0) as u32).clamp(1000, 120_000)
 }
 
+/// The caller consumes the final composited picture and mixed audio. A
+/// false return stops production. Never call on the UI thread.
+#[uniffi::export(with_foreign)]
+pub trait StatusConsumer: Send + Sync {
+    fn begin(&self, width: u32, height: u32, frames: i64, audio: bool) -> bool;
+    fn picture(&self, index: i64, rgba: Vec<u8>) -> bool;
+    fn samples(&self, pcm: Vec<u8>) -> bool;
+    fn abort(&self);
+}
+
+struct StatusSink(Arc<dyn StatusConsumer>);
+
+impl concat_export::TimelineSink for StatusSink {
+    fn begin(&self, width: u32, height: u32, frames: i64, audio: bool) -> bool {
+        self.0.begin(width, height, frames, audio)
+    }
+    fn video(&self, index: i64, rgba: &[u8]) -> bool {
+        self.0.picture(index, rgba.to_vec())
+    }
+    fn pcm(&self, samples: &[u8]) -> bool {
+        self.0.samples(samples.to_vec())
+    }
+    fn abort(&self) {
+        self.0.abort();
+    }
+}
+
+#[uniffi::export]
+pub fn stream_status(
+    session: Arc<MobileSession>,
+    resolution: u32,
+    consumer: Arc<dyn StatusConsumer>,
+) -> Result<(), MobileError> {
+    let job = context()?
+        .exporter
+        .begin()
+        .map_err(|_| MobileError::Busy("Another render is running.".to_owned()))?;
+    let request = session.export_request(&ExportSettings {
+        resolution,
+        fps: 30,
+        bitrate_kbps: 0,
+        hevc: false,
+        output: String::new(),
+    })?;
+    let cancel = job.cancel_handle();
+    concat_export::stream_timeline(
+        &request,
+        concat_export::Reporter {
+            progress: &mut |_, _, _| {},
+            cancel: &cancel,
+        },
+        &StatusSink(consumer),
+    )
+    .map_err(MobileError::Failed)
+}
+
 /// Starts writing `session`'s timeline as `settings` say. Refused while
 /// another export runs.
 #[uniffi::export]

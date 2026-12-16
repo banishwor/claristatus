@@ -131,13 +131,16 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
         }
     }
 
+    var preparingStatus by remember { mutableStateOf(false) }
     fun export(postHd: Boolean = false) {
-        // Destination for this export only; Export keeps the Saved
-        // flow, Post HD hands the intermediate to conversion/post.
-        ClariStatusHandoff.postHd = postHd && ClariStatusHandoff.enabled
-        if (ClariStatusHandoff.postHd) { vm.exportGif = false; vm.exportPhoto = false }
         vm.stop()
-        if ((vm.timeline?.durationUs ?: 0L) <= 0L) vm.message = "Add media first" else exporting = true
+        when {
+            (vm.timeline?.durationUs ?: 0L) <= 0L -> vm.message = "Add media first"
+            !postHd -> exporting = true
+            vm.session == null || ClariStatusHandoff.directPost == null ->
+                vm.message = "Direct Status preparation is unavailable"
+            else -> preparingStatus = true
+        }
     }
 
     BackHandler {
@@ -200,6 +203,16 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
         if (vm.exportSheet) ExportSheet(vm, onExport = { export(false) }, onPostHd = { export(true) })
         if (vm.editingCover) CoverEditor(vm, onClose = { vm.editingCover = false })
         vm.busy?.let { Busy(it) }
+        if (preparingStatus) {
+            val session = vm.session
+            val post = ClariStatusHandoff.directPost
+            if (session != null && post != null) {
+                post(session) { preparingStatus = false }
+            } else LaunchedEffect(Unit) {
+                preparingStatus = false
+                vm.message = "Direct Status preparation interrupted"
+            }
+        }
         if (exporting) {
             ExportScreen(vm, onClose = { exporting = false }, onHome = { exporting = false; leave() })
         }

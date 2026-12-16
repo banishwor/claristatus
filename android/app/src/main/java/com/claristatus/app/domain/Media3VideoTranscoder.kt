@@ -134,29 +134,7 @@ class Media3VideoTranscoder(private val context: Context) {
                 hasIntroAnimation = hasIntroAnimation
             )
 
-            // 3. Configure hardware encoder constraints (AVC High Profile, VBR, 1s GOP cadence).
-            // effectiveBitrateBps is min(target, max): the preset's
-            // maxBitrateBps cap reaches the encoder here rather than
-            // sitting unenforced in the preset.
-            val encoderSettings = VideoEncoderSettings.Builder()
-                .setBitrate(preset.effectiveBitrateBps)
-                .setBitrateMode(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
-                .setEncodingProfileLevel(
-                    MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
-                    MediaCodecInfo.CodecProfileLevel.AVCLevel41
-                )
-                .setiFrameIntervalSeconds(preset.iFrameIntervalSeconds)
-                .build()
-
-            val audioEncoderSettings = AudioEncoderSettings.Builder()
-                .setBitrate(128_000)
-                .build()
-
-            val encoderFactory = DefaultEncoderFactory.Builder(context)
-                .setRequestedVideoEncoderSettings(encoderSettings)
-                .setRequestedAudioEncoderSettings(audioEncoderSettings)
-                .setEnableFallback(true)
-                .build()
+            val encoderFactory = statusEncoderFactory(context, preset)
 
             // 4. Build Transformer instance
             val transformer = Transformer.Builder(context)
@@ -367,4 +345,35 @@ class Media3VideoTranscoder(private val context: Context) {
             .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
             .build()
     }
+}
+
+/** Both file conversion and direct timeline posting use the same codec policy.
+ * FHD canvas 1152x1920 is 8,640 macroblocks/frame, above Level 4.1's 8,192
+ * limit, so FHD requests High 4.2; HD 768x1280 fits High 4.1. Dimensions
+ * and bitrates are unchanged. */
+internal fun statusEncoderFactory(context: Context, preset: CompressionPreset): DefaultEncoderFactory {
+    val level = if (preset.maxEdge >= TargetConfigResolver.FHD_MAX_EDGE) {
+        MediaCodecInfo.CodecProfileLevel.AVCLevel42
+    } else {
+        MediaCodecInfo.CodecProfileLevel.AVCLevel41
+    }
+    val encoderSettings = VideoEncoderSettings.Builder()
+        .setBitrate(preset.effectiveBitrateBps)
+        .setBitrateMode(MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
+        .setEncodingProfileLevel(
+            MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+            level
+        )
+        .setiFrameIntervalSeconds(preset.iFrameIntervalSeconds)
+        .build()
+
+    val audioEncoderSettings = AudioEncoderSettings.Builder()
+        .setBitrate(128_000)
+        .build()
+
+    return  DefaultEncoderFactory.Builder(context)
+        .setRequestedVideoEncoderSettings(encoderSettings)
+        .setRequestedAudioEncoderSettings(audioEncoderSettings)
+        .setEnableFallback(true)
+        .build()
 }

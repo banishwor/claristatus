@@ -12,7 +12,9 @@ object UpdateChecker {
     fun isNewer(latestTag: String, currentVersionCode: Int): Boolean {
         if (currentVersionCode <= 0 || currentVersionCode == Int.MAX_VALUE) return false
         val release = releaseNumber(latestTag) ?: return false
-        return release - 3 > currentVersionCode
+        // Test builds consumed vc15/16, so r18 ships vc17: offset changes from r-3 to r-1.
+        val releaseVersionCode = if (release >= 18) release - 1 else release - 3
+        return releaseVersionCode > currentVersionCode
     }
     fun isDraftSegment(seg: String): Boolean = Regex(""""draft"\s*:\s*true""").containsMatchIn(seg)
     fun apkAssetUrl(assetsJson: String): String? =

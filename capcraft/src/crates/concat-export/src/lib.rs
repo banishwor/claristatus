@@ -1148,7 +1148,34 @@ pub fn render(request: &ExportRequest, reporter: Reporter<'_>) -> Result<String,
 pub fn render_on(
     request: &ExportRequest,
     compositor: Option<WgpuCompositor>,
+    reporter: Reporter<'_>,
+) -> Result<String, String> {
+    render_inner(request, compositor, reporter, None)
+}
+
+/// Synchronous, bounded consumer. PCM runs on a separate thread so neither
+/// track can starve a downstream muxer waiting on the other track.
+pub trait TimelineSink: Sync {
+    fn begin(&self, width: u32, height: u32, frames: i64, audio: bool) -> bool;
+    fn video(&self, index: i64, rgba: &[u8]) -> bool;
+    fn pcm(&self, samples: &[u8]) -> bool;
+    fn abort(&self);
+}
+
+/// Composite straight into a consumer. No file, codec, muxer or export retry.
+pub fn stream_timeline(
+    request: &ExportRequest,
+    reporter: Reporter<'_>,
+    sink: &dyn TimelineSink,
+) -> Result<(), String> {
+    render_inner(request, None, reporter, Some(sink)).map(|_| ())
+}
+
+fn render_inner(
+    request: &ExportRequest,
+    compositor: Option<WgpuCompositor>,
     mut reporter: Reporter<'_>,
+    raw: Option<&dyn TimelineSink>,
 ) -> Result<String, String> {
     // A clear canvas bound for a format that keeps no alpha is laid over
     // black first, as the frame is drawn, rather than having its alpha
@@ -1258,6 +1285,62 @@ pub fn render_on(
         return Err("the timeline is empty".to_owned());
     }
 
+    if let Some(sink) = raw {
+        if request.hdr || request.ten_bit || request.rate_num != 30 || request.rate_den != 1 {
+            return Err("Direct posting requires SDR RGBA8 at 30 fps".into());
+        }
+        let mix: Vec<AudioClip> = sound.iter().flat_map(|clip| audio_pieces(clip)).collect();
+        let buses = audio_buses(&resolved);
+        if !sink.begin(request.width, request.height, total_frames, !mix.is_empty()) {
+            return Err("Timeline rejected by consumer".into());
+        }
+        let cancel = reporter.cancel;
+        return std::thread::scope(|scope| {
+            let audio = scope.spawn(move || {
+                if mix.is_empty() {
+                    return Ok(());
+                }
+                let result = audio::mix_pcm(&mix, &buses, 0., timeline_end.as_f64(), |pcm| {
+                    if cancel.load(std::sync::atomic::Ordering::Relaxed) || !sink.pcm(pcm) {
+                        return Err(concat_media::Error::Ffi {
+                            operation: "deliver PCM",
+                            path: PathBuf::new(),
+                            detail: "consumer stopped".into(),
+                        });
+                    }
+                    Ok(())
+                })
+                .map_err(|error| error.to_string());
+                if result.is_err() {
+                    sink.abort();
+                } else if !sink.pcm(&[]) {
+                    return Err("PCM consumer stopped".to_owned());
+                }
+                result
+            });
+            let video = render_picture(
+                request,
+                compositor,
+                rate,
+                total_frames,
+                &visible,
+                transitions,
+                &output,
+                &mut reporter,
+                Some(sink),
+            );
+            if video.is_err() {
+                sink.abort();
+            }
+            let mixed = audio
+                .join()
+                .map_err(|_| "PCM producer panicked".to_string())?;
+            video?;
+            mixed?;
+            Ok(String::new())
+        });
+    }
+
     // Render into siblings of the output so the move at the end stays on one
     // filesystem, then clean up whatever we made.
     let stem = output
@@ -1298,6 +1381,7 @@ pub fn render_on(
             transitions,
             &silent,
             &mut reporter,
+            None,
         )?;
 
         let finished = if sound.is_empty() {
@@ -1743,6 +1827,7 @@ fn render_picture(
     transitions: Vec<TransitionSpan>,
     destination: &Path,
     reporter: &mut Reporter<'_>,
+    raw: Option<&dyn TimelineSink>,
 ) -> Result<(), String> {
     let effect_offset = quantise(request.effect_time_offset, rate);
     let mut compositor = match compositor {
@@ -1824,28 +1909,33 @@ fn render_picture(
         } else {
             "rendering"
         };
-        let mut encoder = if hdr {
-            Encoder::create_hdr(
-                destination,
-                request.width,
-                request.height,
-                rate,
-                &options,
-                signal,
-            )
+        let mut output_encoder = if raw.is_some() {
+            None
         } else {
-            Encoder::create(destination, request.width, request.height, rate, &options)
-        }
-        .map_err(|error| failed_encoding(&error, &options))?;
-        log::info!(
-            "export: encoding with {} ({})",
-            encoder.encoder_name(),
-            if encoder.on_hardware() {
-                "hardware"
+            let encoder = if hdr {
+                Encoder::create_hdr(
+                    destination,
+                    request.width,
+                    request.height,
+                    rate,
+                    &options,
+                    signal,
+                )
             } else {
-                "software"
+                Encoder::create(destination, request.width, request.height, rate, &options)
             }
-        );
+            .map_err(|error| failed_encoding(&error, &options))?;
+            log::info!(
+                "export: encoding with {} ({})",
+                encoder.encoder_name(),
+                if encoder.on_hardware() {
+                    "hardware"
+                } else {
+                    "software"
+                }
+            );
+            Some(encoder)
+        };
 
         // When progress was last said; see `progress_due`.
         let mut said = std::time::Instant::now();
@@ -2024,10 +2114,16 @@ fn render_picture(
                     &transitions,
                 );
             }
-            if let Err(error) = encoder.write_frame(&composed) {
+            if let Some(sink) = raw {
+                if !sink.video(index, composed.pixels()) {
+                    return Err("Video consumer stopped".into());
+                }
+            } else if let Some(encoder) = output_encoder.as_mut()
+                && let Err(error) = encoder.write_frame(&composed)
+            {
                 // The stopped encoder is closed before the file is opened
                 // again, so the chip has its session back.
-                drop(encoder);
+                drop(output_encoder.take());
                 again_in_software(&error, &mut options, index, total_frames)?;
                 reporter.emit(0, total_frames, RENDERING_IN_SOFTWARE);
                 continue 'pass;
@@ -2044,6 +2140,9 @@ fn render_picture(
             }
         }
 
+        let Some(mut encoder) = output_encoder else {
+            return Ok(());
+        };
         match encoder.finish() {
             Ok(()) => return Ok(()),
             Err(error) => {
@@ -2944,6 +3043,119 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    #[ignore = "requires ffmpeg and a working compositor"]
+    fn direct_status_streams_rgba_and_stereo_without_a_movie() {
+        use std::sync::Mutex;
+        #[derive(Default)]
+        struct Probe {
+            frames: Mutex<Vec<u64>>,
+            pcm: Mutex<Vec<u8>>,
+            aborted: AtomicBool,
+            reject: bool,
+        }
+        impl TimelineSink for Probe {
+            fn begin(&self, w: u32, h: u32, n: i64, audio: bool) -> bool {
+                assert_eq!((w, h, n, audio), (64, 64, 30, true));
+                true
+            }
+            fn video(&self, i: i64, rgba: &[u8]) -> bool {
+                let mut frames = self.frames.lock().unwrap();
+                assert_eq!(frames.len() as i64, i);
+                assert_eq!(rgba.len(), 64 * 64 * 4);
+                frames.push(rgba.iter().map(|&b| u64::from(b)).sum());
+                !self.reject
+            }
+            fn pcm(&self, pcm: &[u8]) -> bool {
+                self.pcm.lock().unwrap().extend_from_slice(pcm);
+                !self.aborted.load(Ordering::Acquire)
+            }
+            fn abort(&self) {
+                self.aborted.store(true, Ordering::Release);
+            }
+        }
+        let nested = std::env::temp_dir().join(format!("direct-status-{}", std::process::id()));
+        std::fs::create_dir(&nested).unwrap();
+        let source = nested.join("source.mp4");
+        assert!(
+            std::process::Command::new("ffmpeg")
+                .args([
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc2=size=64x64:rate=30:duration=3",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=frequency=880:sample_rate=48000:duration=3",
+                    "-c:v",
+                    "libx264",
+                    "-c:a",
+                    "aac"
+                ])
+                .arg(&source)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let mut footage = clip("video", 0, 0., 1., 0.);
+        footage.path = source.to_string_lossy().into_owned();
+        footage.media_width = Some(64);
+        footage.media_height = Some(64);
+        footage.speed = 2.;
+        footage.effects = vec![AppliedFilter::new("concat.mono")];
+        let request = ExportRequest {
+            canvas: [0, 0, 0, 255],
+            output: nested.join("out.mp4").to_string_lossy().into_owned(),
+            width: 64,
+            height: 64,
+            rate_num: 30,
+            rate_den: 1,
+            crf: 30,
+            preset: "ultrafast".into(),
+            codec: VideoCodec::H264,
+            ten_bit: false,
+            rate_mode: RateMode::Vbr,
+            bitrate_kbps: 0,
+            color_range: concat_media::ColorRange::Limited,
+            color_space: ColorSpace::Sdr,
+            hdr: false,
+            effect_time_offset: 0.0,
+            clips: vec![footage],
+        };
+
+        let cancel = AtomicBool::new(false);
+        let run = |sink: &Probe| {
+            stream_timeline(
+                &request,
+                Reporter {
+                    progress: &mut |_, _, _| {},
+                    cancel: &cancel,
+                },
+                sink,
+            )
+        };
+        let sink = Probe::default();
+        run(&sink).unwrap();
+        let frames = sink.frames.lock().unwrap();
+        let pcm = sink.pcm.lock().unwrap();
+        println!("frames={} PCM bytes={}", frames.len(), pcm.len());
+        assert_eq!(frames.len(), 30);
+        assert!(frames.windows(2).any(|v| v[0] != v[1]));
+        assert!(pcm.iter().any(|&b| b != 0));
+        assert!(pcm.len().abs_diff(48000 * 4) <= 1600 * 4);
+        let reject = Probe {
+            reject: true,
+            ..Default::default()
+        };
+        assert!(run(&reject).is_err());
+        assert!(reject.aborted.load(Ordering::Acquire));
+        assert_eq!(std::fs::read_dir(&nested).unwrap().count(), 1);
+        std::fs::remove_dir_all(nested).unwrap();
+    }
 
     fn clip(kind: &str, track: usize, start: f64, duration: f64, source_start: f64) -> ExportClip {
         let kind_of = match kind {
@@ -3862,8 +4074,16 @@ mod tests {
             let frame = decoder.next_frame().expect("decodes").expect("a frame");
             let corner = frame.pixel(2, 2).expect("a pixel");
             let middle = frame.pixel(32, 32).expect("a pixel");
-            assert!(corner[3] <= 4, "{}: the corner is {corner:?}", codec.label());
-            assert!(middle[3] >= 250, "{}: the middle is {middle:?}", codec.label());
+            assert!(
+                corner[3] <= 4,
+                "{}: the corner is {corner:?}",
+                codec.label()
+            );
+            assert!(
+                middle[3] >= 250,
+                "{}: the middle is {middle:?}",
+                codec.label()
+            );
             assert!(
                 middle[0].abs_diff(200) <= 12 && middle[1].abs_diff(40) <= 12,
                 "{}: the middle is {middle:?}",
@@ -3893,7 +4113,10 @@ mod tests {
         let middle = frame.pixel(32, 32).expect("a pixel");
         assert!((130..=170).contains(&middle[0]), "the middle is {middle:?}");
         let corner = frame.pixel(2, 2).expect("a pixel");
-        assert!(corner[0] <= 8 && corner[3] == 255, "the corner is {corner:?}");
+        assert!(
+            corner[0] <= 8 && corner[3] == 255,
+            "the corner is {corner:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

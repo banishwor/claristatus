@@ -10,7 +10,7 @@ class QuickEditTest {
             assertSame(original, QuickQuality.CLASSIC.applyTo(original))
             for (quality in QuickQuality.entries.drop(1)) {
                 val chosen = quality.applyTo(original)
-                assertEquals(quality.mbps * 1_000_000, chosen.targetBitrateBps)
+                assertEquals(quality.mbps * 800_000, chosen.targetBitrateBps // 0.80x request single-go)
                 assertEquals(quality.mbps * 1_100_000, chosen.maxBitrateBps)
                 assertEquals(original.maxEdge, chosen.maxEdge)
                 assertEquals(original.frameRate, chosen.frameRate)

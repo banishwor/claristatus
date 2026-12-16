@@ -151,7 +151,7 @@ jobs:
           BADGING=$($BT/aapt2 dump badging $APK)
           echo "$BADGING" | grep -E "^package:|sdkVersion:|targetSdkVersion:|launchable-activity|application-label:" || true
           echo "$BADGING" | grep -q "name='com.claristatus.app.combined'" || { echo "::error::unexpected package"; exit 1; }
-          echo "$BADGING" | grep -q "versionCode='13'" || { echo "::error::versionCode != 13"; exit 1; }
+          echo "$BADGING" | grep -q "versionCode='18'" || { echo "::error::versionCode != 18"; exit 1; }
           # aapt2 (build-tools 37) prints minSdkVersion, older prints sdkVersion.
           echo "$BADGING" | grep -E "^(minSdkVersion|sdkVersion):" || true
           echo "$BADGING" | grep -qE "^(minSdkVersion|sdkVersion):'29'" || { echo "::error::minSdk != 29"; exit 1; }

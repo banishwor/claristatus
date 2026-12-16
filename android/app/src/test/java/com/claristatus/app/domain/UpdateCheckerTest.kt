@@ -6,6 +6,9 @@ class UpdateCheckerTest {
         assertTrue(UpdateChecker.isNewer("v1.1.0-combined-20261213-r14", 10))
         assertFalse(UpdateChecker.isNewer("v1.1.0-combined-20261213-r13", 10))
         assertFalse(UpdateChecker.isNewer("junk", 10))
+        assertTrue(UpdateChecker.isNewer("v1.1.0-combined-20261216-r18", 16))
+        assertFalse(UpdateChecker.isNewer("v1.1.0-combined-20261216-r18", 17))
+        assertTrue(UpdateChecker.isNewer("v1.1.0-combined-20261217-r19", 17))
     }
     @Test fun assetUrlFromJson() {
         assertEquals("https://x/claristatus-capcraft-ac83122.apk",

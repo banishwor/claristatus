@@ -297,6 +297,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     return@onSuccess
                 }
 
+                // Framing belongs to this pick. A previous landscape intro must not
+                // shift split boundaries on a new portrait clip.
+                _framingMode.value = LandscapeFramingMode.FIT
+                _rotationAngle.value = RotationAngle.CLOCKWISE_90
+                _addRotationIntro.value = false
                 _quick.value = QuickPick(getApplication<Application>(), uri, meta)
                 _selectedUri.value = uri
                 _metadata.value = meta

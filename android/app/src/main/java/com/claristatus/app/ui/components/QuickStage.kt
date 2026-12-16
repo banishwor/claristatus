@@ -46,7 +46,7 @@ internal fun clockLabel(us: Long) = "%02d:%02d".format(us / 60_000_000, us / 1_0
 internal fun Transport(player: Playback, duration: Long, dark: Boolean, full: Boolean, expand: () -> Unit) {
     val now = clockLabel(player.at)
     val end = clockLabel(duration)
-    if (dark) Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp)) {
+    if (dark) Box(Modifier.fillMaxWidth().height(if (compactStage) 48.dp else 52.dp).padding(horizontal = 16.dp)) {
         Row(Modifier.align(Alignment.CenterStart)) {
             Text(now, fontSize = 12.sp)
             Text(" / $end", fontSize = 12.sp, color = quiet)
@@ -58,7 +58,7 @@ internal fun Transport(player: Playback, duration: Long, dark: Boolean, full: Bo
         IconButton(onClick = expand, modifier = Modifier.align(Alignment.CenterEnd)) {
             Icon(if (full) Icons.Default.FullscreenExit else Icons.Default.Fullscreen, "Full screen")
         }
-    } else Row(Modifier.fillMaxWidth().height(60.dp).padding(start = 22.dp, end = 8.dp),
+    } else Row(Modifier.fillMaxWidth().height(if (compactStage) 48.dp else 60.dp).padding(start = 22.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(now, fontSize = 12.sp)
         ThinTrack("Seek", (player.at.toFloat() / duration).coerceIn(0f, 1f), Modifier.weight(1f), light = true) {
@@ -130,7 +130,7 @@ internal fun QuickStage(pick: QuickPick, player: Playback, framing: ClassicFrami
         catch (_: Exception) { failed = true; player.playing = false; image = null }
     }
 
-    val outer = if (dark) Modifier.padding(vertical = 5.dp) else Modifier
+    val outer = if (dark) Modifier.padding(vertical = if (compactStage) 0.dp else 5.dp) else Modifier
         .padding(start = 16.dp, end = 16.dp, top = 5.dp).clip(RoundedCornerShape(22.dp))
         .background(Color(0xffe2e6e9)).clickable { player.playing = !player.playing }
     Box(Modifier.fillMaxSize().then(outer), contentAlignment = Alignment.Center) {
@@ -187,7 +187,7 @@ private fun Guide(modifier: Modifier, top: Boolean) {
                 androidx.compose.ui.geometry.Offset(size.width, y), 1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f)))
         }
-        Text("Keep clear", color = Color.White, fontSize = 11.sp)
+        Text("Keep clear", color = Color.White, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1)
     }
 }
 

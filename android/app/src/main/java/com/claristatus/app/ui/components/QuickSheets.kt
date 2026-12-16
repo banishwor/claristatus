@@ -111,14 +111,20 @@ internal fun QualitySheet(pick: QuickPick, fhd: Boolean, duration: Long, framing
 
 @Composable
 internal fun DiscardSheet(keep: () -> Unit, discard: () -> Unit) {
-    Dialog(onDismissRequest = keep) {
-        Column(Modifier.widthIn(max = 314.dp).background(Color.White, RoundedCornerShape(22.dp))
+    Dialog(onDismissRequest = keep, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.padding(horizontal = 16.dp).widthIn(max = 314.dp).background(Color.White, RoundedCornerShape(22.dp))
             .verticalScroll(rememberScrollState()).padding(22.dp), horizontalAlignment = Alignment.End) {
-            Text("Discard all edits?", Modifier.fillMaxWidth(), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("Discard all edits?", Modifier.fillMaxWidth(), color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Text("Your video will return to its original length, sound and appearance.",
                 Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 18.dp), fontSize = 15.sp, color = Color(0xff4b5966))
-            TextButton(onClick = discard) { Text("Discard edits", color = Color(0xffb32825), fontWeight = FontWeight.Bold) }
-            TextButton(onClick = keep) { Text("Keep edits", color = Color(0xff046454), fontWeight = FontWeight.Bold) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = keep, contentPadding = PaddingValues(0.dp)) {
+                    Text("Keep edits", color = Color(0xff046454), fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = discard, contentPadding = PaddingValues(0.dp)) {
+                    Text("Discard edits", color = Color(0xffb32825), fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }

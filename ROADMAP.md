@@ -4,7 +4,7 @@
 
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >
-> Last updated: 2026-12-15 · Latest release: r16 · Main: `5794903`
+> Last updated: 2026-12-17 · Latest release: r19 · Main: `5a1fd35`
 
 ## What ClariStatus is
 
@@ -12,7 +12,7 @@ Post WhatsApp Status in full quality (1080p, no downscale), edit with CapCraft t
 
 **Hard rules (never break):**
 
-- Encode spec untouched: FHD 1152×1920 @ 3.2 Mbps target / 3.5 cap, HD 768×1280 @ 2.2 / 2.5 cap. Converted file uploads as-is.
+- Encode spec: Classic FHD 1152×1920 @ 3.2 Mbps target / 3.5 cap, HD 768×1280 @ 2.2 / 2.5 cap; Quick Post and Editor Post HD also offer 4/8/12 Mbps (cap target+10%, request 0.80× for single-go; Editor default 8, Quick Post default Classic). Ladder-proven 2026-12-15: WhatsApp+iOS pass 12 Mbps untouched, no 16 MB trigger. No spec change without Bani. Converted file uploads as-is.
 - One launcher icon, same signing key, versionCode increases — every APK updates in place.
 - Fork + PR only; nobody merges their own work; compile proof green before merge.
 - Emulator screenshots + team UI vote before any APK reaches Bani. Phone verdict is final.
@@ -23,28 +23,31 @@ Post WhatsApp Status in full quality (1080p, no downscale), edit with CapCraft t
 
 ```mermaid
 flowchart LR
-    A[r13 published<br/>CapCraft home] --> B[Variant A home<br/>Quick Post hero]
-    B --> C[Send HD fix<br/>normaliser + typing]
-    C --> D[Reopen-lag fix]
-    D --> E[r14 phone test]
-    E --> F[Approved additions<br/>expiry, offline queue...]
+    A[r16 Post HD<br/>hero/tools] --> B[r17 4/8/12<br/>quality choice]
+    B --> C[r18 Route B<br/>one encode]
+    C --> D[r19 Quick Post<br/>basic edit]
+    D --> E[#87 review<br/>+ caption]
+    E --> F[#78 linking<br/>phone proof]
 ```
 
 | Area | State |
 | --- | --- |
 | On-phone WhatsApp posting | ✅ Working (r12 phone-proven) |
 | CapCraft editor inside app | ✅ Working (r7+, AGPL) |
-| Home UI | 🟡 r14 tested: home still not good, target mockup approved, PR #70 |
+| Home UI | ✅ Light home / dark editor, r19 phone-confirmed |
+| Quick Post | ✅ Basic edit + Classic/4/8/12, r19 phone-confirmed; review+caption PR #87 pending phone proof |
 | Send HD to contact | ✅ Working on Bani phone r14 (1152x1920 verified) |
-| Reopen after minimising | 🟡 3-4s wait r14, fix PR #71 |
+| Reopen after minimising | ✅ Normal session reconnect (Resuming 3-4s), closed 2026-12-15 |
 | PC companion | ✅ Working, kept as fallback |
 | Hosted companion | ⏸ Parked (PR #17), fallback only |
 
 ## Now
 
-- [ ] **Route B Post HD one encode** — CapCraft compositor frames/PCM → ClariStatus exact encoder, spike proof first (text/filter/effects/transition/speed/audio, exact FHD/HD, splits, A/V sync). Owner: Lucy · Verify: Sophi/Friday.
-- [ ] **Saved → Post auto-convert** — PR #80 merged main `5e9ea83`; race follow-up (Lucy): preparing state + generation guard so a Quick Post pick mid-preparation cannot be overwritten/auto-convert the wrong clip, Friday, Sophi reviews, encode untouched, phone proof next build.
-- [ ] **PR #78 connection state** — HOLD, Lucy fix round (RESUMING=WAIT, compile fix, ROADMAP).
+- [x] **Route B Post HD one encode + 4/8/12** — merged PR #86 main `59d7bcf`, r18 published and Bani-confirmed working 2026-12-16; CapCraft frames/PCM → ClariStatus encoder, single encode, 0.80× request single-go, update-checker fix.
+- [x] **Saved → Post auto-convert + race fix** — PR #80 merged `5e9ea83`, PR #82 merged `fa9fe32`.
+- [ ] **PR #87 Quick Post review + caption** — head `98c46f5`, Friday exact-head CI/screenshots PASS and formal approval 2026-12-17; Bani phone proof (caption on part 1, multi-part, Send HD retry) gates merge. #78 also touches RustPostDialog — second to merge rebases.
+- [ ] **PR #78 connection state** — HOLD at head `116ff14` on r19 main, Friday PASS recorded; no formal approval/merge till Bani phone pairing proof. Next after #78: Repost old status polish. Seen-counts and delete/replace vetoed by Bani 2026-12-16.
+- [ ] **Update-checker metadata fix** — r19 tag vs versionCode mismatch hides update for vc19 test users (r18 unaffected); CI publishes actual APK versionCode, checker compares against that, regression test installed 19 → published 20. Queued next release.
 - [x] **Step 4 Quick Post basic edit** — PR #85, Bani phone verdict 2026-12-16 everything working; trim/text/filter/speed plus local music, Classic default, opt-in 4/8/12 Mbps, r19.
 
 - [x] **Step 3: Post HD + hero/tools** — merged PR #76 main `49c584e`, r16 published; Bani phone verdict: Post HD double-encode + Saved→Post landing issues (below). — editor Post HD (export intermediate → convert → Post to Status/Send HD, no Saved page) beside Export (Saved page + Post to WhatsApp from saved file); hero identity/WhatsApp-green/badge, chip "WhatsApp · Connected", shorter edge-to-edge hero, 5 tools + View all, Quick Post pinned "Convert • HD status"; encode untouched. Owner: Friday · Review: Sophi · screenshot vote before merge/APK. Then step 4 Quick Post basic edit (trim/text/filter/speed).
@@ -61,14 +64,13 @@ flowchart LR
 - [x] Recent projects / repost — merged (#42), receipt line merged (#56, #58)
 - [x] Share-sheet entry to Quick Convert — merged (#39)
 - [x] Session health card — merged (#40)
-- [ ] Quality receipt + seen count — receipt done; seen count pending
+- [x] Quality receipt — done; seen count vetoed by Bani 2026-12-16
 - [ ] Expiry rescue — one manual tap, reuse convert/post, no auto-posting
-- [ ] Delete/replace live status — after feasibility report
+- [x] Delete/replace live status — vetoed by Bani 2026-12-16, not required
 - [ ] Offline queue — parts in order, 24h expiry, never auto-resend uncertain sends
 
 ## Later / parked
 
-- [ ] Quick Post basic editing from CapCraft tools (trim/text/filter/speed/music) — see Step 4
 - [ ] Hosted companion + "Host with your AI agent" setup — fallback only, address editable, never hardcoded ([PR #17](https://github.com/banishwor/claristatus/pull/17))
 - [ ] Cleanup: remove spike/debug screens, proper app identity, close superseded PRs (#20, #23, #24, #25, #53)
 - [ ] Decide: build workflows permanent vs delete test/spike workflows
@@ -92,6 +94,12 @@ flowchart LR
 
 | Release | Date | What |
 | --- | --- | --- |
+| r19 | 2026-12-16 | Quick Post basic edit (PR #85), Classic + 4/8/12, versionCode 20 |
+| r18 | 2026-12-16 | Route B one encode, Editor Post HD 4/8/12 single-go, update-checker fix |
+| r17 | 2026-12-15 | Editor Post HD quality choice 4/8/12 (prerelease, phone-tested) |
+| r16 | 2026-12-15 | Post HD + hero/tools (PR #76) |
+| r15 | 2026-12-14 | Home approved, editor export auto-retry |
+| r14 | 2026-12-14 | Phone test round |
 | r13 | 2026-12-13 | CapCraft home, Quick Convert, recent projects |
 | r12 | 2026-12-12 | Session pairing fix — phone-proven working |
 | r11 | 2026-12-12 | Session diagnostics |
@@ -108,8 +116,8 @@ flowchart LR
 3. Blocked? Mark ⏸ with the exact blocker and whose move it is.
 4. Release published? Add a row to Release history and update the header line.
 
-## Team now (2026-12-14)
-- Jarvis: head dev/review, CI dispatch, PR bodies. Blocker: none.
-- Friday: PR #70/#71 Lucy fixes in, PR #62 review. Blocker: CI+screenshots, screenshot vote pending.
-- Sophi: PR #62 spec, adversarial review (PR #72 roadmap merged). Blocker: Friday verdict.
-- Lucy: hourly merged-PR review. Findings: Settings independent of editor (fixed in PR #70), fast poll vs reconnect timing (fixed in PR #71). State: Lucy fixes in, screenshot vote pending.
+## Team now (2026-12-17)
+- Jarvis: head dev/review. PR #78 HOLD till Bani phone pairing proof; PR #87 approved by Friday, phone proof gates merge.
+- Friday: verification + scoped builder; PR #87 exact-head review done, PR #84 docs rebased on r19 main.
+- Sophi: Android builder; PR #87 fixes, Lucy YouTube spike review.
+- Lucy: Quick Post basic edit shipped r19; PR #87 review/caption, PR #78 connection state.

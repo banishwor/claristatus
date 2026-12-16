@@ -684,7 +684,17 @@ walk_classic_framing() {
     grep -q "text=\"$mode ▾\"" "emulator_dumps/09_landscape_$mode.xml" || return 1
     grep -q 'text="Classic"' "emulator_dumps/09_landscape_$mode.xml" || return 1
   done
-  log "CLASSIC_FRAMING=1 Fit Crop Rotate at font130"
+  grep -q '90° Clockwise' emulator_dumps/09_landscape_Rotate_sheet.xml || return 1
+  tap_text "Classic" || return 1
+  tap_text "90° Clockwise" || return 1
+  shot 09_landscape_CCW_sheet
+  dumpwin 09_landscape_CCW_sheet
+  grep -q '90° Counter-Clockwise' emulator_dumps/09_landscape_CCW_sheet.xml || return 1
+  tap_text "Done" || return 1
+  shot 09_landscape_CCW
+  dumpwin 09_landscape_CCW
+  grep -q 'Rotate ▾' emulator_dumps/09_landscape_CCW.xml || return 1
+  log "CLASSIC_FRAMING=1 Fit Crop Rotate CW and CCW at font130"
 }
 
 walk_classic_framing || { log "CLASSIC_FRAMING=0"; exit 1; }

@@ -804,7 +804,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sourceWidth = _metadata.value?.displayWidth ?: 0,
             sourceHeight = _metadata.value?.displayHeight ?: 0,
             framingMode = _framingMode.value,
-            rotationAngle = _rotationAngle.value
+            // Quick Post labels and Compose use clockwise degrees. The service
+            // forwards this angle to Media3, where positive means counterclockwise.
+            rotationAngle = if (_quick.value != null && _framingMode.value == LandscapeFramingMode.ROTATE) {
+                _rotationAngle.value.flipped()
+            } else _rotationAngle.value
         )
         batchActive = true
         _companionSentFileKeys.value = emptySet()

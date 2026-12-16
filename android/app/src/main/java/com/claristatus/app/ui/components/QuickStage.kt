@@ -221,6 +221,6 @@ private fun OriginalVideo(pick: QuickPick, state: Playback, framing: ClassicFram
             val width = if (crop) maxOf(1f, relative) else minOf(1f, relative)
             scaleX = if (rotate) width / relative / .6f else width
             scaleY = if (rotate) width * .6f else width / relative
-            rotationZ = if (rotate) -framing.angle.degrees else 0f
+            rotationZ = if (rotate) framing.angle.degrees else 0f
         })
 }

@@ -1,6 +1,6 @@
 # ClariStatus Roadmap
 
-- [ ] YouTube Music picker spike for Quick Edit and CapCraft — blocked on real media downloads, exact-head screenshots, reviews and phone proof.
+- [ ] [YouTube Music picker spike](https://github.com/banishwor/claristatus/pull/88) for Quick Edit and CapCraft — blocked on real media downloads, exact-head screenshots, reviews and phone proof.
 
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >

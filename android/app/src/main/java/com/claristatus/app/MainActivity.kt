@@ -149,6 +149,7 @@ class MainActivity : ComponentActivity() {
                 val editError by viewModel.editError.collectAsState()
                 val homeError by viewModel.homeError.collectAsState()
                 val homeErrorRetryable by viewModel.homeErrorRetryable.collectAsState()
+                val isPreparingCapCraftExport by viewModel.isPreparingCapCraftExport.collectAsState()
                 val editSourceUri by viewModel.editSourceUri.collectAsState()
                 val editSourceTrimRange by viewModel.editSourceTrimRange.collectAsState()
                 val isCompanionSendInFlight by viewModel.isCompanionSendInFlight.collectAsState()
@@ -652,6 +653,20 @@ class MainActivity : ComponentActivity() {
                                 dismissButton = {
                                     TextButton(onClick = { viewModel.dismissHomeError() }) {
                                         Text("Dismiss")
+                                    }
+                                }
+                            )
+                        }
+
+                        if (isPreparingCapCraftExport) {
+                            AlertDialog(
+                                onDismissRequest = {},
+                                title = { Text("Preparing video…") },
+                                text = { Text("Getting your saved video ready to post. Picking another video is paused until this finishes.") },
+                                confirmButton = {},
+                                dismissButton = {
+                                    TextButton(onClick = { viewModel.cancelCapCraftPreparation() }) {
+                                        Text("Cancel")
                                     }
                                 }
                             )

@@ -100,10 +100,13 @@ fun CapCraftHome(
     }
 
     CapCraftTheme {
+        val homeSurface = modifier.fillMaxSize().background(Color.White)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
         val current = editor
         com.claristatus.app.ui.theme.SystemBarContrast(current == null)
         if (current != null && ready?.isSuccess == true) {
-            Box(modifier.fillMaxSize()) {
+            Box(modifier.fillMaxSize().background(Color.Black)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 val picker: io.github.artcraftandroid.capcraft.ui.editor.MusicPicker = { length, scene, close, use ->
                     com.claristatus.app.music.MusicDialog(length, scene, close) { uri, choice ->
                         use(uri, choice.offsetUs, choice.png?.let { android.net.Uri.fromFile(it) })
@@ -132,15 +135,15 @@ fun CapCraftHome(
                 editorFailed = ready?.isFailure == true,
                 onLink = { showPairing = true },
                 onHome = { tab = 0 },
-                modifier = modifier
+                modifier = homeSurface
             )
         } else when (val r = ready) {
-            null -> HomeShell(header, quickPost, modifier) {
+            null -> HomeShell(header, quickPost, homeSurface) {
                 CircularProgressIndicator(color = AccentCyan)
             }
             else -> r.fold(
                 onSuccess = {
-                    Box(modifier.fillMaxSize()) {
+                    Box(homeSurface) {
                         HomeScreen(
                             shared = emptyList(),
                             consumeShared = {},
@@ -175,7 +178,7 @@ fun CapCraftHome(
                     // blocked by editing, and Settings/Link stay
                     // reachable via the chip (tab 2 renders
                     // EditorIndependentSettings above).
-                    HomeShell(header, quickPost, modifier) {
+                    HomeShell(header, quickPost, homeSurface) {
                         Text(
                             "The editor could not start. Quick Post still works.",
                             color = Color(0xff161823),

@@ -282,29 +282,31 @@ fun HomeScreen(
         trash = withContext(Threads.commands) { runCatching { listTrash() }.getOrDefault(emptyList()) }
     }
 
-    // Light bars over the light pages, light icons over the picture at the top of Edit and over the
-    // dark pages; dark again for the editor.
-    val activity = LocalContext.current as? ComponentActivity
-    val overPicture = tab == 0 && !licences && !about
-    val dark = Home.dark
-    DisposableEffect(activity, overPicture, dark) {
-        activity?.enableEdgeToEdge(
-            statusBarStyle = if (overPicture || dark) {
-                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-            } else {
-                SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-            },
-            navigationBarStyle = if (dark) {
-                SystemBarStyle.dark(android.graphics.Color.BLACK)
-            } else {
-                SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE)
-            },
-        )
-        onDispose {
+    // ClariStatus owns the window across Home, Quick Post and the editor.
+    // Only standalone CapCraft should set or restore its own bar colours.
+    if (dashboard == null) {
+        val activity = LocalContext.current as? ComponentActivity
+        val overPicture = tab == 0 && !licences && !about
+        val dark = Home.dark
+        DisposableEffect(activity, overPicture, dark) {
             activity?.enableEdgeToEdge(
-                statusBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
-                navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
+                statusBarStyle = if (overPicture || dark) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                },
+                navigationBarStyle = if (dark) {
+                    SystemBarStyle.dark(android.graphics.Color.BLACK)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE)
+                },
             )
+            onDispose {
+                activity?.enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
+                    navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
+                )
+            }
         }
     }
 

@@ -314,16 +314,11 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
-                            .background(if (selectedUri == null || quickPick?.editing == false) Color.White else ObsidianBackground)
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .then(if (selectedUri != null && quickPick == null)
+                                Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            else Modifier)
                     ) {
                         if (selectedUri == null) {
-                            // 1. Initial State: CapCraft home kept as-is
-                            // underneath, Quick Convert + WhatsApp chip
-                            // added on top (approved UI spec, Bani
-                            // 12 Dec 2026). Quick Convert reaches the
-                            // existing convert pipeline; editor export
-                            // hands off to it as before.
                             CapCraftHome(
                                 isLoadingMetadata = isLoadingMetadata,
                                 onQuickTool = { tool ->

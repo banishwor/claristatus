@@ -243,21 +243,29 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                             } })
                         if (query.isNotEmpty()) IconButton(onClick={ change("") }) { Icon(Icons.Default.Close,"Clear search") }
                     }
-                    if (text.isEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                        .padding(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        listOf("Recent","Trending","Downloaded","Phone").forEachIndexed { index,name ->
-                            Box(Modifier.heightIn(min=48.dp).clickable {
-                                keyboard.clearFocus()
-                                change("")
-                                tab = index
-                                if (index == 3) {
-                                    stop()
-                                    picker.launch(arrayOf("audio/*"))
+                    if (text.isEmpty()) BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=12.dp)) {
+                        val names = listOf("Recent","Trending","Downloaded","Phone")
+                        val wrap = maxWidth.value < 350 * androidx.compose.ui.platform.LocalDensity.current.fontScale
+                        Column {
+                            names.indices.chunked(if (wrap) 2 else 4).forEach { indices ->
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                                    indices.forEach { index ->
+                                        val name = names[index]
+                                        Box(Modifier.weight(if (wrap) 1f else listOf(1f,1.15f,1.55f,.95f)[index]).heightIn(min=48.dp).clickable {
+                                            keyboard.clearFocus()
+                                            change("")
+                                            tab = index
+                                            if (index == 3) {
+                                                stop()
+                                                picker.launch(arrayOf("audio/*"))
+                                            }
+                                        },contentAlignment=Alignment.Center) {
+                                            Text(name,Modifier.fillMaxWidth().background(if (tab == index) Color.White else Color(0xff292b31),
+                                                RoundedCornerShape(11.dp)).padding(horizontal=2.dp,vertical=8.dp),
+                                                color=if (tab == index) Color.Black else Color.White,textAlign=androidx.compose.ui.text.style.TextAlign.Center,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+                                        }
+                                    }
                                 }
-                            },contentAlignment=Alignment.Center) {
-                                Text(name,Modifier.background(if (tab == index) Color.White else Color(0xff292b31),
-                                    RoundedCornerShape(11.dp)).padding(horizontal=12.dp,vertical=8.dp),
-                                    color=if (tab == index) Color.Black else Color.White,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
                             }
                         }
                     }

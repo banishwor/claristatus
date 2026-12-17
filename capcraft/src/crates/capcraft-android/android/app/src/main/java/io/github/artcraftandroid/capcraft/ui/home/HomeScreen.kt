@@ -1046,12 +1046,7 @@ private fun ProjectsTab(
             val showConversions = hasConversions && kind != 2 &&
                 (!searching || query.isBlank() || conversionNames.any { it.contains(query.trim(), ignoreCase = true) })
             if (showConversions) {
-                Text("Converted videos", style = ink(16f, FontWeight.Medium),
-                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 6.dp))
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    conversionTiles(if (searching) query.trim() else "")
-                }
+                conversionTiles(if (searching) query.trim() else "")
             }
             when {
                 shown == null -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {

@@ -782,6 +782,12 @@ fun UpdateSettingsRow() {
     }
 }
 
+@Composable
+fun rememberConversionNames(): List<String> {
+    val context = LocalContext.current
+    return remember { com.claristatus.app.domain.RecentProjects.list(context).map { it.label } }
+}
+
 /** Converted copies can be reposted but cannot reopen an editing timeline. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -794,7 +800,7 @@ fun ConversionTiles(query: String = "") {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Converted videos", color = Color(0xff191b20), fontWeight = FontWeight.Bold)
-        items.forEach { item -> key(item.id) {
+        items.filter { query.isBlank() || it.label.contains(query, ignoreCase = true) }.forEach { item -> key(item.id) {
         val thumb by produceState<Bitmap?>(null, item.convertedPath) {
             value = ThumbnailExtractor.extractFrame(context, Uri.fromFile(File(item.convertedPath)), 0L, 160, 160)
         }

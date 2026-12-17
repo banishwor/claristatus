@@ -9,6 +9,8 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -261,18 +263,22 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
             .clickable(enabled = false) {},
     ) {
         Row(Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clickable {
+            Box(Modifier.size(48.dp).clickable {
                 if (stage is Stage.Running) runCatching { cancelExport() }
                 onClose()
             }, contentAlignment = Alignment.Center) {
                 Glyph(if (stage is Stage.Done) LucideIcons.ChevronLeft else LucideIcons.X, Palette.Text, size = 26.dp)
             }
-            Spacer(Modifier.weight(1f))
+            Text(when (stage) {
+                is Stage.Running -> if (vm.exportPhoto) "Saving photo" else if (vm.exportGif) "Exporting GIF" else "Exporting video"
+                is Stage.Done -> "Export complete"
+                else -> "Export"
+            }, modifier=Modifier.weight(1f), style=Type.BodyStrong)
             if (stage is Stage.Done) {
                 Text("Done", style = Type.BodyStrong, modifier = Modifier.clickable(onClick = onHome).padding(12.dp))
             }
         }
-        Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(24.dp))
             val b = cover
             val t = vm.timeline
@@ -313,17 +319,13 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
             Spacer(Modifier.height(28.dp))
             when (val st = stage) {
                 is Stage.Running -> {
-                    // a tip between two rules, as the page keeps the user waiting
-                    Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f).height(1.dp).background(Color(0x33FFFFFF)))
-                        Glyph(LucideIcons.Lightbulb, Palette.TextSecondary, size = 16.dp, modifier = Modifier.padding(horizontal = 8.dp))
-                        Text(
-                            "You can leave CapCraft while the video saves",
-                            style = Type.Small.copy(textAlign = TextAlign.Center),
-                            modifier = Modifier.width(240.dp),
-                        )
-                        Box(Modifier.padding(start = 8.dp).weight(1f).height(1.dp).background(Color(0x33FFFFFF)))
-                    }
+                    Text("Saving to your device…",style=Type.Small.copy(textAlign=TextAlign.Center))
+                    Spacer(Modifier.height(16.dp))
+                    Box(Modifier.padding(horizontal=24.dp).fillMaxWidth().height(48.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(Color(0x22FFFFFF)).clickable {
+                            runCatching { cancelExport() }
+                            onClose()
+                        }, contentAlignment=Alignment.Center) { Text("Cancel", style=Type.BodyStrong) }
                 }
                 is Stage.Done -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -335,7 +337,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
                         Spacer(Modifier.height(22.dp))
                         Box(
                             Modifier.padding(horizontal = 24.dp).fillMaxWidth().height(48.dp)
-                                .clip(RoundedCornerShape(10.dp)).background(Color(0xFF25D366))
+                                .clip(RoundedCornerShape(10.dp)).background(Palette.Accent)
                                 .clickable { ClariStatusHandoff.deliver(st.uri.toString(), autoConvert = true) },
                             contentAlignment = Alignment.Center,
                         ) { Text("Post to WhatsApp", style = Type.BodyStrong.copy(color = Color(0xFF0B141A), fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)) }
@@ -376,7 +378,7 @@ fun ExportScreen(vm: EditorViewModel, onClose: () -> Unit, onHome: () -> Unit) {
         }
         if (stage is Stage.Done) {
             Box(
-                Modifier.padding(16.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x22FFFFFF)).clickable(onClick = onHome),
+                Modifier.padding(16.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x22FFFFFF)).clickable(onClick = onHome),
                 contentAlignment = Alignment.Center,
             ) { Text("New project", style = Type.BodyStrong) }
         }

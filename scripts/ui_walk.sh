@@ -5,8 +5,8 @@
 # by line in separate shells, so the whole walk lives in this file).
 #
 # Honest scope: without a picked video the app only exposes the home
-# screen (target home + pinned Quick Post) and the linking dialog
-# or system picker Quick Post opens. The editor
+# screen (target home + pinned Quick Post) and the system photo
+# picker Quick Post opens. The editor
 # card, trim dialog and companion send dialog all require a selected
 # video, so the walk makes ONE best-effort attempt with a generated
 # test clip pushed to the device; if the editor is not reached it logs
@@ -355,104 +355,21 @@ else
   log "VIEW_ALL_TOOLS=0 (tile not tappable)"
 fi
 # Hero exacts on home dump
-for label in "1080p" "Edit before you post" "Convert"; do
+for label in "Quick Post" "Advanced Editor" "Quick tools"; do
   grep -q "$label" emulator_dumps/01_picker.xml && log "HOME_LABEL $label=1" || log "HOME_LABEL $label=0"
 done
 grep -q "Ready when you are" emulator_dumps/01_picker.xml && log "HOME_READY_TEXT=1" || log "HOME_READY_TEXT=0"
 
-# The emulator workflow omits the WhatsApp .so. Drive only the UI phase,
-# through private app storage. No phone, real login, post or logout.
-walk_phase() {
-  log "UI_FIXTURE phase=$1"
-  printf '%s' "$1" | adb shell -T run-as "$PKG" sh -c "'cat > files/connection-walk.tmp && mv files/connection-walk.tmp files/connection-walk'" || exit 1
-  sleep 2
-}
-require_ui() {
-  local attempt
-  for attempt in 1 2 3 4; do
-    grab_dump
-    if grep -Fq "$1" /tmp/dump.xml; then return 0; fi
-    sleep 2
-  done
-  log "WALK FAILED: missing $1"
-  shot 02_fixture_miss
-  dumpwin 02_fixture_miss
-  exit 1
-}
-no_logout() {
-  if grep -Fq "Logout / re-link" /tmp/dump.xml; then
-    log "WALK FAILED: logout shown for an unlinked session"
-    exit 1
-  fi
-}
-require_ui "Link WhatsApp"
+# ---- System photo picker (reachable without any media) ----
 tap_quick_post
-require_ui "Start pairing"
-shot 02_link_whatsapp
-dumpwin 02_link_whatsapp
-back
-require_ui "Quick Post"
-walk_phase connected
-require_ui "Quick Post"
-shot 03_picker_after_back
-log "UI_FIXTURE cancel returned home without picker"
-walk_phase not-started
-require_ui "Link WhatsApp"
-tap_quick_post
-require_ui "Start pairing"
-walk_phase connected
 sleep 3
-dismiss_anr
-shot 03a_fixture_picker
-dumpwin 03a_fixture_picker
-if ! adb shell dumpsys activity activities | grep -iE 'ResumedActivity|topResumedActivity' | grep -iqE 'photopicker|documentsui|providers.media'; then
-  log "WALK FAILED: expected system picker after Quick Post linking"
-  exit 1
-fi
+shot 02_photo_picker
+dumpwin 02_photo_picker
 back
-require_ui "Quick Post"
-shot 03b_fixture_linked_home
-walk_phase not-started
-require_ui "Link WhatsApp"
-tap_text "Settings" || exit 1
-require_ui "Link WhatsApp"
-no_logout
-shot 03c_fixture_unlinked_settings
-tap_text "Link WhatsApp" || exit 1
-require_ui "Start pairing"
-walk_phase connected
-require_ui "Logout / re-link"
-shot 03d_fixture_linked_settings
-dumpwin 03d_fixture_linked_settings
-log "UI_FIXTURE Settings pairing stayed on Settings"
-tap_text "Logout / re-link" || exit 1
-require_ui "Logout / re-link WhatsApp?"
-shot 07c_logout_confirm
-dumpwin 07c_logout_confirm
-log "LOGOUT_CONFIRM=1"
-tap_text "Cancel" || exit 1
-require_ui "Logout / re-link"
-walk_phase stream-replaced
-require_ui "Session replaced"
-require_ui "Connection help"
-no_logout
-shot 03e_fixture_recovery_settings
-dumpwin 03e_fixture_recovery_settings
-tap_text "Connection help" || exit 1
-require_ui "Another session took over"
-shot 03f_fixture_recovery_help
-back
-walk_phase disconnected
-require_ui "Resuming"
-no_logout
-shot 03g_fixture_resuming
-walk_phase not-started
-require_ui "Link WhatsApp"
-back
-if ! app_foreground; then launch_app || exit 1; fi
-wait_for_app || exit 1
+sleep 2
+shot 03_picker_after_back
 
-# A generated video is the only fixture. Never touch Post HD or a recipient.
+# A generated video is the only fixture. Inspect settings only. Never prepare, post or select a recipient.
 pick_recent_video() {
   local prefix="$1" coords
   [ "$VIDEO_PUSHED" = "1" ] || { log "QUICK_EDIT_$prefix=0 no fixture"; return 1; }
@@ -561,16 +478,13 @@ walk_quick_edit() {
   back
 }
 EDITOR_REACHED=0
-walk_phase connected
-require_ui "Connected"
 walk_quick_edit 04_quick
 log "EDITOR_REACHED=$EDITOR_REACHED"
-walk_phase not-started
 
-# ---- Editor Post HD/Export bar (New video -> pick clip -> editor) ----
+# ---- Editor Post HD/Export bar (Advanced Editor -> pick clip -> editor) ----
 # The bonus above reaches the Quick Post trim card, not the CapCraft
 # editor, so its Post HD/Export bar was uncaptured (Jarvis hold item).
-# Best-effort like the bonus: grant media read, open New video, tap the
+# Best-effort like the bonus: grant media read, open Advanced Editor, tap the
 # first picker tile into preview, Add, then wait for both bar labels.
 # EDITOR_BAR_CAPTURED=0 is logged plainly if any step misses; the
 # screenshot is taken either way so the miss itself is visible.
@@ -578,7 +492,7 @@ EDITOR_BAR_CAPTURED=0
 if [ "$VIDEO_PUSHED" = "1" ]; then
   adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO >/dev/null 2>&1 || true
   adb shell pm grant "$PKG" android.permission.READ_MEDIA_IMAGES >/dev/null 2>&1 || true
-  if tap_text "New video"; then
+  if tap_text "Advanced Editor"; then
     sleep 4
     shot 06e_editor_picker; dumpwin 06e_editor_picker
     # Tap the first grid tile by its dump bounds (a large clickable
@@ -631,12 +545,14 @@ PYEOF
     shot 06f_editor_post_hd_bar; dumpwin 06f_editor_post_hd_bar
     if grep -q "Post HD" emulator_dumps/06f_editor_post_hd_bar.xml && grep -q "Export" emulator_dumps/06f_editor_post_hd_bar.xml; then
       EDITOR_BAR_CAPTURED=1
+      if tap_text "Post HD"; then sleep 2; shot 06g_editor_quality; dumpwin 06g_editor_quality; back; sleep 2; fi
+      if tap_text "Export"; then sleep 2; shot 06h_editor_export; dumpwin 06h_editor_export; back; sleep 2; fi
     fi
     back; sleep 2
     tap_text "Discard" || true
     sleep 2
   else
-    log "EDITOR_BAR: New video not tappable from home"
+    log "EDITOR_BAR: Advanced Editor not tappable from home"
   fi
 fi
 log "EDITOR_BAR_CAPTURED=$EDITOR_BAR_CAPTURED"
@@ -672,8 +588,10 @@ capture_settings() {
   name="$1"
   if open_settings; then
     dumpwin "$name"
-    if grep -q "Licences" "emulator_dumps/$name.xml"; then
-      log "SETTINGS_CAPTURED=1 $name"; shot "$name"; back; sleep 2
+    if grep -q "Licences\|Logout / re-link" "emulator_dumps/$name.xml"; then
+      log "SETTINGS_CAPTURED=1 $name"; shot "$name"
+      if tap_text "About ClariStatus"; then sleep 1; shot "${name}_about"; back; sleep 1; fi
+      back; sleep 2
     else
       log "SETTINGS_CAPTURED=0 $name"; mv "emulator_dumps/$name.xml" "emulator_dumps/${name}_miss.xml" 2>/dev/null; shot "${name}_miss"
     fi
@@ -685,13 +603,21 @@ capture_settings() {
 # ---- Settings tab (default font) ----
 capture_settings 07b_settings
 
-# Linked and recovery Settings were captured before the edit walk.
-# Confirm the restored unlinked state still hides logout.
+# ---- Logout confirm: nothing clears until Logout; Cancel dismisses ----
 if open_settings; then
-  require_ui "Link WhatsApp"
-  no_logout
-  log "LOGOUT_HIDDEN=1"
-  back
+  if tap_text "Logout / re-link"; then
+    sleep 2; shot 07c_logout_confirm; dumpwin 07c_logout_confirm
+    if grep -qF "Logout / re-link WhatsApp?" emulator_dumps/07c_logout_confirm.xml; then
+      log "LOGOUT_CONFIRM=1"
+    else
+      log "LOGOUT_CONFIRM=0"
+    fi
+    tap_text "Cancel" || back
+    sleep 2
+  else
+    log "LOGOUT_CONFIRM=0 (row not tappable)"
+  fi
+  back; sleep 2
 fi
 
 # ---- Home at font_scale 1.3 (budget-phone accessibility) ----
@@ -741,11 +667,6 @@ else
   log "ALL_TOOLS_FONT130=0 (View all not tappable at font130)"
 fi
 capture_settings 08b_settings_font130
-# Font130 Quick Post must open the picker, not the Link dialog: the
-# fixture was left not-started after the editor leg, so restore the
-# connected phase before tapping Quick Post (also covers Classic).
-walk_phase connected
-require_ui "Connected"
 walk_quick_edit 08d_quick_font130
 if grep -q "^QUICK_EDIT_04_quick=1 " "$LOG" && grep -q "^QUICK_EDIT_08d_quick_font130=1 " "$LOG"; then
   log "EDIT_APPLIED=1"

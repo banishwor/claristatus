@@ -11,7 +11,7 @@ name: Build CapCraft APK
 on:
   workflow_dispatch:
   push:
-    branches: [feat/capcraft, lucy/youtube-music, lucy/music-picker-polish]
+    branches: [feat/capcraft, lucy/youtube-music, lucy/edge-to-edge]
 
 permissions:
   contents: read

@@ -4,8 +4,8 @@ import android.app.Activity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.DisposableEffect
+
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
@@ -33,20 +33,27 @@ private val DarkColorScheme = darkColorScheme(
 fun ClariStatusTheme(
     content: @Composable () -> Unit
 ) {
-    val view = LocalView.current
-    if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as Activity).window
-            window.statusBarColor = ObsidianBackground.toArgb()
-            window.navigationBarColor = ObsidianBackground.toArgb()
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
-            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = false
-        }
-    }
-
     MaterialTheme(
         colorScheme = DarkColorScheme,
         typography = Typography,
         content = content
     )
+}
+
+// Screen surfaces own the inset background. Dialog windows manage their own icons.
+@Composable
+internal fun SystemBarContrast(lightSurface: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, lightSurface) {
+        val window = (view.context as? Activity)?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        val status = bars?.isAppearanceLightStatusBars ?: false
+        val navigation = bars?.isAppearanceLightNavigationBars ?: false
+        bars?.isAppearanceLightStatusBars = lightSurface
+        bars?.isAppearanceLightNavigationBars = lightSurface
+        onDispose {
+            bars?.isAppearanceLightStatusBars = status
+            bars?.isAppearanceLightNavigationBars = navigation
+        }
+    }
 }

@@ -61,8 +61,7 @@ data class RustPostPart(
 /**
  * Combined-build post route: pair once (8-digit code), audience guard
  * fail-closed, then post the converted file(s) directly via the
- * on-phone Rust core. The PC companion route is untouched and remains
- * available alongside this.
+ * on-phone Rust core.
  *
  * Everything the native post call needs is supplied by the app: path,
  * thumbnail JPEG (extracted + size-capped here), duration and

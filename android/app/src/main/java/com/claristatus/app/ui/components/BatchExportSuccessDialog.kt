@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Warning
@@ -34,12 +33,6 @@ import java.io.File
 fun BatchExportSuccessDialog(
     batchState: TranscodeState.BatchSuccess,
     onShareSinglePart: (File) -> Unit,
-    // Opens the companion send dialog, whose state lives in the
-    // ViewModel so it survives rotation (UI pack B1).
-    onSendViaCompanion: (SplitSegment) -> Unit,
-    // Per-part delivered state (UI pack C3), backed by ViewModel state
-    // so it survives dismissal/reopen. Only delivered parts return true.
-    isPartSent: (File) -> Boolean = { false },
     // Combined build: post all parts in order via the on-phone Rust core.
     onPostAllViaRust: () -> Unit,
     // Combined build: post a single part (its 1080p file) via Rust.
@@ -147,7 +140,7 @@ fun BatchExportSuccessDialog(
                     }
                 }
 
-                // List of parts with individual 1080p (if <=30s) and 720p buttons
+                // List of parts with individual 720p buttons
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -195,34 +188,6 @@ fun BatchExportSuccessDialog(
                                 }
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    // 1080p PC Companion Button (Only shown if 1080p is available / duration <= 30s).
-                                    // Once the companion confirms delivery the
-                                    // part shows a checkmark and re-send is
-                                    // disabled (UI pack C3); the 720p phone
-                                    // route stays available.
-                                    if (false && is1080pAvailable) { // PC companion hidden (Bani), code kept
-                                        val isSent = file != null && isPartSent(file)
-                                        Button(
-                                            onClick = { if (file != null) onSendViaCompanion(segment) },
-                                            enabled = !isSent,
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = ObsidianCard,
-                                                contentColor = TextSecondary
-                                            ),
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                            modifier = Modifier.height(34.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isSent) Icons.Default.CheckCircle else Icons.Default.Computer,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(3.dp))
-                                            Text(text = if (isSent) stringResource(R.string.sent) else stringResource(R.string.quality_1080p), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-
                                     // 720p Phone Direct Button (with phone icon)
                                     Button(
                                         onClick = { if (file != null) targetFileFor720pPrompt = file },

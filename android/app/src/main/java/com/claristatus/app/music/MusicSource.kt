@@ -20,7 +20,7 @@ internal open class MusicError(message: String) : IOException(message)
 internal class Refusal(val code: Int) : MusicError("Audio HTTP $code")
 internal class RestrictedTrack(message: String) : MusicError(message)
 internal data class Track(val id: String, val title: String, val artist: String, val art: String = "")
-private val idPattern = Regex("[A-Za-z0-9_-]{11}")
+internal val idPattern = Regex("[A-Za-z0-9_-]{11}")
 private const val version = "1.20250101.01.00"
 private const val limit = 96L * 1024 * 1024
 private val downloads = Mutex()

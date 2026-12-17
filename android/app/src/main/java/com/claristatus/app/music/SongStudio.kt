@@ -239,8 +239,11 @@ internal fun SongStudio(song: Ready, lengthUs: Long, scene: SongScene, initial: 
                 IconButton(onClick={ move(start-100) }) { Text("−.1",fontSize=13.sp) }
                 ThinTrack("Song position",start.toFloat()/max.coerceAtLeast(1),Modifier.weight(1f)) { move((it*max).toLong()) }
                 IconButton(onClick={ move(start+100) }) { Text("+.1",fontSize=13.sp) }
-                IconButton(onClick={ playing = !playing }) {
-                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,if (playing) "Pause" else "Loop section")
+                TextButton(onClick = { playing = !playing }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        if (playing) "Pause" else "Loop section", Modifier.size(20.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Song only", fontSize = 12.sp)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.SpaceBetween) {

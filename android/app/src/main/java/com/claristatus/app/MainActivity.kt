@@ -153,9 +153,6 @@ class MainActivity : ComponentActivity() {
                 val isPreparingCapCraftExport by viewModel.isPreparingCapCraftExport.collectAsState()
                 val editSourceUri by viewModel.editSourceUri.collectAsState()
                 val editSourceTrimRange by viewModel.editSourceTrimRange.collectAsState()
-                val isCompanionSendInFlight by viewModel.isCompanionSendInFlight.collectAsState()
-                val companionSendUiState by viewModel.companionSendUiState.collectAsState()
-                val companionSentFileKeys by viewModel.companionSentFileKeys.collectAsState()
                 // Combined build: parts queued for on-phone Rust posting.
                 var rustPostParts by remember(quickPick) { mutableStateOf<List<RustPostPart>?>(null) }
 
@@ -223,12 +220,6 @@ class MainActivity : ComponentActivity() {
                         // what used to kill the job underneath it.
                         transcodeState is TranscodeState.Processing -> {
                             showCancelConfirm = true
-                        }
-                        // A companion send already on the wire can't be
-                        // cancelled from here, and reset() would strand
-                        // its result with no UI to show it on (A4).
-                        isCompanionSendInFlight -> {
-                            Toast.makeText(context, context.getString(R.string.toast_sending_via_pc), Toast.LENGTH_SHORT).show()
                         }
                         selectedUri != null -> viewModel.reset()
                         else -> {
@@ -708,18 +699,6 @@ class MainActivity : ComponentActivity() {
                                 BatchExportSuccessDialog(
                                     batchState = state,
                                     onShareSinglePart = { file -> viewModel.shareSinglePart(context, file) },
-                                    onSendViaCompanion = { segment ->
-                                        segment.outputFile?.let { file ->
-                                            viewModel.openCompanionSendDialog(
-                                                file = file,
-                                                initialIp = com.claristatus.app.domain.CompanionClient.getServerIp(context),
-                                                initialPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context),
-                                                partIndex = segment.partIndex,
-                                                totalParts = segment.totalParts
-                                            )
-                                        }
-                                    },
-                                    isPartSent = { file -> viewModel.companionFileKey(file) in companionSentFileKeys },
                                     onPostAllViaRust = {
                                         val (w, h) = com.claristatus.app.domain.TargetConfigResolver
                                             .calculateTargetDimensions(0, 0, state.preset.maxEdge)
@@ -747,13 +726,6 @@ class MainActivity : ComponentActivity() {
                                     successState = state,
                                     originalSizeBytes = metadata?.fileSizeBytes ?: 0L,
                                     onShare = { viewModel.shareSinglePart(context, state.outputFile) },
-                                    onSendViaCompanion = {
-                                        viewModel.openCompanionSendDialog(
-                                            file = state.outputFile,
-                                            initialIp = com.claristatus.app.domain.CompanionClient.getServerIp(context),
-                                            initialPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context)
-                                        )
-                                    },
                                     onPostViaRust = {
                                         val (w, h) = com.claristatus.app.domain.TargetConfigResolver
                                             .calculateTargetDimensions(0, 0, state.preset.maxEdge)
@@ -805,30 +777,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Companion send dialog (UI pack B1): rendered from
-                // ViewModel state, not from the success dialogs, so
-                // rotation mid-send recreates it onto the in-flight
-                // send with its outcome still to come.
                 rustPostParts?.let { parts ->
                     RustPostDialog(
                         parts = parts,
                         onDismiss = { rustPostParts = null },
                         quick = quickPick
-                    )
-                }
-
-                companionSendUiState?.let { sendState ->
-                    CompanionSendDialog(
-                        state = sendState,
-                        onServerIpChange = { viewModel.onCompanionServerIpChanged(it) },
-                        onPhoneNumberChange = { viewModel.onCompanionPhoneNumberChanged(it) },
-                        onToggleManualIp = { viewModel.toggleCompanionManualIp() },
-                        onToggleHotspotHelp = { viewModel.toggleCompanionHotspotHelp() },
-                        onScanAgain = { viewModel.triggerCompanionScan() },
-                        onSend = { viewModel.sendCompanionFromDialog(context) },
-                        onRetryInterrupted = { viewModel.retryInterruptedSend(context) },
-                        onDiscardInterrupted = { viewModel.discardInterruptedSend() },
-                        onDismiss = { viewModel.dismissCompanionSendDialog() }
                     )
                 }
             }

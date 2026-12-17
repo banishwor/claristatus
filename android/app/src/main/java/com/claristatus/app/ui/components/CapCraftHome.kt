@@ -144,6 +144,15 @@ fun CapCraftHome(
             else -> r.fold(
                 onSuccess = {
                     Box(homeSurface) {
+                        val context = LocalContext.current
+                        var copies by remember(tab) {
+                            mutableStateOf(emptyList<com.claristatus.app.domain.RecentProject>())
+                        }
+                        LaunchedEffect(tab) {
+                            if (tab == 1) copies = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                com.claristatus.app.domain.RecentProjects.list(context)
+                            }
+                        }
                         HomeScreen(
                             shared = emptyList(),
                             consumeShared = {},
@@ -153,9 +162,8 @@ fun CapCraftHome(
                             tab = tab,
                             onTabChange = { tab = it },
                             header = header,
-                            conversionTiles = { q -> ConversionTiles(q) },
-                            conversionNames = rememberConversionNames(),
-                            hasConversions = rememberConversionNames().isNotEmpty(),
+                            conversionTiles = { q -> ConversionTiles(q, copies) { copies = it } },
+                            conversionNames = copies.map { it.label },
                             dashboard = { video, photo, tools ->
                                 Dashboard(isLoadingMetadata, needsLink, {
                                     if (needsLink) tab = 2 else onQuickConvert()

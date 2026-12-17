@@ -239,7 +239,8 @@ fun HomeScreen(
     tab: Int = 0,
     onTabChange: (Int) -> Unit = {},
     header: @Composable () -> Unit = {},
-    conversionTiles: @Composable () -> Unit = {},
+    conversionTiles: @Composable (String) -> Unit = {},
+    conversionNames: List<String> = emptyList(),
     homeBottom: @Composable () -> Unit = {},
     dashboard: (@Composable (newVideo: () -> Unit, photo: () -> Unit, tools: () -> Unit) -> Unit)? = null,
     settingsAccount: @Composable () -> Unit = {},
@@ -417,7 +418,6 @@ fun HomeScreen(
                         onSearch = { onTabChange(1); searching = true },
                     )
                     1 -> ProjectsTab(
-                        conversionTiles = conversionTiles,
                         projects = projects,
                         searching = searching,
                         onSearching = { searching = it },
@@ -431,7 +431,6 @@ fun HomeScreen(
                         onShowTrash = { showingTrash = it; managing = null },
                         onTrashMenu = { trashMenu = it },
                         conversionTiles = conversionTiles,
-                        hasConversions = hasConversions,
                         conversionNames = conversionNames,
                     )
                     else -> SettingsTab(onLicences = { licences = true }, onAbout = { about = true }, onCleared = { message = it }, account = settingsAccount, hasAccount = hasSettingsAccount, app = settingsApp)
@@ -924,7 +923,6 @@ private fun rememberCover(p: ProjectSummary): android.graphics.Bitmap? {
 
 @Composable
 private fun ProjectsTab(
-    conversionTiles: @Composable () -> Unit,
     projects: List<ProjectSummary>?,
     searching: Boolean,
     onSearching: (Boolean) -> Unit,
@@ -938,7 +936,6 @@ private fun ProjectsTab(
     onShowTrash: (Boolean) -> Unit,
     onTrashMenu: (ProjectSummary) -> Unit,
     conversionTiles: @Composable (String) -> Unit = {},
-    hasConversions: Boolean = false,
     conversionNames: List<String> = emptyList(),
 ) {
     var query by remember { mutableStateOf("") }
@@ -1021,7 +1018,6 @@ private fun ProjectsTab(
                 }
                 return@Column
             }
-            if (!searching && managing == null) conversionTiles()
             if (!projects.isNullOrEmpty()) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("All", "Video", "Photo").forEachIndexed { i, name ->
@@ -1043,7 +1039,7 @@ private fun ProjectsTab(
                     )
                 }
             }
-            val showConversions = hasConversions && kind != 2 &&
+            val showConversions = managing == null && conversionNames.isNotEmpty() && (kind != 2 || projects.isNullOrEmpty()) &&
                 (!searching || query.isBlank() || conversionNames.any { it.contains(query.trim(), ignoreCase = true) })
             if (showConversions) {
                 conversionTiles(if (searching) query.trim() else "")

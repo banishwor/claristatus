@@ -1,6 +1,5 @@
 package com.claristatus.app.ui.components
 
-import androidx.compose.foundation.horizontalScroll
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -853,49 +852,48 @@ fun UpdateSettingsRow() {
     }
 }
 
-@Composable
-fun rememberConversionNames(): List<String> {
-    val context = LocalContext.current
-    return remember { com.claristatus.app.domain.RecentProjects.list(context).map { it.label } }
-}
-
 /** Converted copies can be reposted but cannot reopen an editing timeline. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ConversionTiles(query: String = "") {
+fun ConversionTiles(
+    query: String,
+    items: List<com.claristatus.app.domain.RecentProject>,
+    onChange: (List<com.claristatus.app.domain.RecentProject>) -> Unit
+) {
     val context = LocalContext.current
-    var items by remember { mutableStateOf(com.claristatus.app.domain.RecentProjects.list(context)) }
     var repost by remember { mutableStateOf<com.claristatus.app.domain.RecentProject?>(null) }
     var deleting by remember { mutableStateOf<com.claristatus.app.domain.RecentProject?>(null) }
     if (items.isEmpty()) return
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp),
+    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Converted videos", color = Color(0xff191b20), fontWeight = FontWeight.Bold)
-        items.filter { query.isBlank() || it.label.contains(query, ignoreCase = true) }.forEach { item -> key(item.id) {
-        val thumb by produceState<Bitmap?>(null, item.convertedPath) {
-            value = ThumbnailExtractor.extractFrame(context, Uri.fromFile(File(item.convertedPath)), 0L, 160, 160)
-        }
-        Box(
-            Modifier.size(76.dp, 70.dp).clip(RoundedCornerShape(6.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF27B9D9), Color(0xFF8B7CF2))))
-                .combinedClickable(onClick = { repost = item }, onLongClick = { deleting = item })
-        ) {
-            thumb?.let {
-                Image(it.asImageBitmap(), contentDescription = null,
-                    contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            }
-            Column(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000))))
-                    .padding(horizontal = 5.dp, vertical = 3.dp)
-            ) {
-                Text(item.label, color = Color.White, fontSize = 10.sp, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
-                Text("Repost", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        item { Text("Converted videos", color = Color(0xff191b20), fontWeight = FontWeight.Bold) }
+        items.filter { query.isBlank() || it.label.contains(query, ignoreCase = true) }.forEach { copy ->
+            item(key = copy.id) {
+                val thumb by produceState<Bitmap?>(null, copy.convertedPath) {
+                    value = ThumbnailExtractor.extractFrame(context, Uri.fromFile(File(copy.convertedPath)), 0L, 160, 160)
+                }
+                Box(
+                    Modifier.size(76.dp, 70.dp).clip(RoundedCornerShape(6.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFF27B9D9), Color(0xFF8B7CF2))))
+                        .combinedClickable(onClick = { repost = copy }, onLongClick = { deleting = copy })
+                ) {
+                    thumb?.let {
+                        Image(it.asImageBitmap(), contentDescription = null,
+                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    }
+                    Column(
+                        Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000))))
+                            .padding(horizontal = 5.dp, vertical = 3.dp)
+                    ) {
+                        Text(copy.label, color = Color.White, fontSize = 10.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                        Text("Repost", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
     }
-    } }
     repost?.let { item ->
         RustPostDialog(parts = listOf(RustPostPart(File(item.convertedPath), 0L, 0, 0)),
             onDismiss = { repost = null })
@@ -908,7 +906,7 @@ fun ConversionTiles(query: String = "") {
             confirmButton = {
                 TextButton(onClick = {
                     com.claristatus.app.domain.RecentProjects.delete(context, item.id)
-                    items = com.claristatus.app.domain.RecentProjects.list(context)
+                    onChange(com.claristatus.app.domain.RecentProjects.list(context))
                     deleting = null
                 }) { Text("Delete") }
             },

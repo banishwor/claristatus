@@ -355,7 +355,7 @@ else
   log "VIEW_ALL_TOOLS=0 (tile not tappable)"
 fi
 # Hero exacts on home dump
-for label in "1080p" "Edit before you post" "Convert"; do
+for label in "Quick Post" "Advanced Editor" "Quick tools"; do
   grep -q "$label" emulator_dumps/01_picker.xml && log "HOME_LABEL $label=1" || log "HOME_LABEL $label=0"
 done
 grep -q "Ready when you are" emulator_dumps/01_picker.xml && log "HOME_READY_TEXT=1" || log "HOME_READY_TEXT=0"
@@ -369,7 +369,7 @@ back
 sleep 2
 shot 03_picker_after_back
 
-# A generated video is the only fixture. Never touch Post HD or a recipient.
+# A generated video is the only fixture. Inspect settings only. Never prepare, post or select a recipient.
 pick_recent_video() {
   local prefix="$1" coords
   [ "$VIDEO_PUSHED" = "1" ] || { log "QUICK_EDIT_$prefix=0 no fixture"; return 1; }
@@ -481,10 +481,10 @@ EDITOR_REACHED=0
 walk_quick_edit 04_quick
 log "EDITOR_REACHED=$EDITOR_REACHED"
 
-# ---- Editor Post HD/Export bar (New video -> pick clip -> editor) ----
+# ---- Editor Post HD/Export bar (Advanced Editor -> pick clip -> editor) ----
 # The bonus above reaches the Quick Post trim card, not the CapCraft
 # editor, so its Post HD/Export bar was uncaptured (Jarvis hold item).
-# Best-effort like the bonus: grant media read, open New video, tap the
+# Best-effort like the bonus: grant media read, open Advanced Editor, tap the
 # first picker tile into preview, Add, then wait for both bar labels.
 # EDITOR_BAR_CAPTURED=0 is logged plainly if any step misses; the
 # screenshot is taken either way so the miss itself is visible.
@@ -492,7 +492,7 @@ EDITOR_BAR_CAPTURED=0
 if [ "$VIDEO_PUSHED" = "1" ]; then
   adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO >/dev/null 2>&1 || true
   adb shell pm grant "$PKG" android.permission.READ_MEDIA_IMAGES >/dev/null 2>&1 || true
-  if tap_text "New video"; then
+  if tap_text "Advanced Editor"; then
     sleep 4
     shot 06e_editor_picker; dumpwin 06e_editor_picker
     # Tap the first grid tile by its dump bounds (a large clickable
@@ -545,12 +545,14 @@ PYEOF
     shot 06f_editor_post_hd_bar; dumpwin 06f_editor_post_hd_bar
     if grep -q "Post HD" emulator_dumps/06f_editor_post_hd_bar.xml && grep -q "Export" emulator_dumps/06f_editor_post_hd_bar.xml; then
       EDITOR_BAR_CAPTURED=1
+      if tap_text "Post HD"; then sleep 2; shot 06g_editor_quality; dumpwin 06g_editor_quality; back; sleep 2; fi
+      if tap_text "Export"; then sleep 2; shot 06h_editor_export; dumpwin 06h_editor_export; back; sleep 2; fi
     fi
     back; sleep 2
     tap_text "Discard" || true
     sleep 2
   else
-    log "EDITOR_BAR: New video not tappable from home"
+    log "EDITOR_BAR: Advanced Editor not tappable from home"
   fi
 fi
 log "EDITOR_BAR_CAPTURED=$EDITOR_BAR_CAPTURED"
@@ -587,7 +589,9 @@ capture_settings() {
   if open_settings; then
     dumpwin "$name"
     if grep -q "Licences\|Logout / re-link" "emulator_dumps/$name.xml"; then
-      log "SETTINGS_CAPTURED=1 $name"; shot "$name"; back; sleep 2
+      log "SETTINGS_CAPTURED=1 $name"; shot "$name"
+      if tap_text "About ClariStatus"; then sleep 1; shot "${name}_about"; back; sleep 1; fi
+      back; sleep 2
     else
       log "SETTINGS_CAPTURED=0 $name"; mv "emulator_dumps/$name.xml" "emulator_dumps/${name}_miss.xml" 2>/dev/null; shot "${name}_miss"
     fi

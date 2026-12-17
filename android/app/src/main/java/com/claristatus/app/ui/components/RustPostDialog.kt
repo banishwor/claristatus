@@ -755,9 +755,9 @@ fun UpdateSettingsRow() {
     var apkUrl by remember { mutableStateOf<String?>(null) }
     var generation by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
-    val dark = isSystemInDarkTheme()
+    val dark = false
     val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
-    val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
+    val muted = Color(0xff606970)
     val hairline = if (dark) Color(0xFF2A2A2E) else Color(0xFFECECEE)
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -789,12 +789,21 @@ fun UpdateSettingsRow() {
                 Text("Check for updates", color = ink, fontSize = 16.sp)
                 status?.let { Text(it, color = muted, fontSize = 13.sp) }
             }
-            Text("›", color = muted, fontSize = 20.sp)
+            Text(if (status?.startsWith("Update check failed") == true) "Retry" else "›",
+                color=Color(0xff007b51),fontSize=16.sp)
+        }
+        if (status?.startsWith("Update found but download unavailable") == true) {
+            TextButton(onClick = {
+                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://github.com/banishwor/claristatus/releases"))) }
+                    .onFailure { status = "Update check failed — no browser available" }
+            },modifier=Modifier.padding(start=12.dp)) { Text("View releases",color=Color(0xff007b51)) }
         }
         apkUrl?.let { url ->
             TextButton(onClick = {
                 // Browser download + system installer prompt; never silent.
-                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                    .onFailure { status = "Update check failed — no browser available" }
             }, modifier = Modifier.padding(start = 12.dp)) { Text("Download update") }
         }
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(hairline))

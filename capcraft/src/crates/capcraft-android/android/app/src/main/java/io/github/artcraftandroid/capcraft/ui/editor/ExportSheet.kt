@@ -1,7 +1,12 @@
 package io.github.artcraftandroid.capcraft.ui.editor
 
 import androidx.activity.compose.BackHandler
+import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -79,50 +84,24 @@ fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit, onPostHd: () -> Unit 
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.exportSheet = false },
     ) {
         Column(
-            Modifier.fillMaxWidth().background(Palette.Timeline)
+            Modifier.align(Alignment.BottomCenter).statusBarsPadding().fillMaxWidth()
+                .clip(RoundedCornerShape(topStart=24.dp, topEnd=24.dp)).background(Palette.Timeline)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .statusBarsPadding()
-                .padding(bottom = 16.dp),
+                .navigationBarsPadding().padding(16.dp)
         ) {
-            Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    Tabs(if (vm.photoTab) listOf("Video", "GIF", "Photo") else listOf("Video", "GIF"), if (vm.exportPhoto) 2 else if (vm.exportGif) 1 else 0) {
-                        vm.exportGif = it == 1
-                        vm.exportPhoto = it == 2
-                    }
+            Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text("Export", style=Type.Title, modifier=Modifier.weight(1f))
+                Box(Modifier.width(48.dp).height(48.dp).clickable { vm.exportSheet = false },
+                    contentAlignment=Alignment.Center) {
+                    Glyph(LucideIcons.X, Palette.Text, size=22.dp, description="Close export settings")
                 }
-                Row(
-                    Modifier.height(32.dp).clip(RoundedCornerShape(6.dp)).background(Palette.Chip)
-                        .clickable { vm.exportSheet = false }.padding(start = 12.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val label = when {
-                        vm.exportGif -> "GIF"
-                        else -> resolutionLabel(exportResolutionOf(vm))
-                    }
-                    Text(label, style = Type.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
-                    Glyph(MaterialIcons.ArrowDropUp, Palette.Text, size = 20.dp)
-                }
-                Spacer(Modifier.width(9.dp))
-                Box(
-                    Modifier.height(32.dp).width(65.dp).clip(RoundedCornerShape(6.dp)).background(Palette.Chip)
-                        .clickable { vm.exportSheet = false; onExport() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Export", style = Type.BodyStrong.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium))
-                }
-                if (io.github.artcraftandroid.capcraft.ClariStatusHandoff.enabled) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        Modifier.height(32.dp).width(78.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF25D366))
-                            .clickable { vm.exportSheet = false; onPostHd() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("Post HD", style = Type.BodyStrong.copy(color = Color(0xFF0B141A), fontSize = 15.sp, fontWeight = FontWeight.Bold))
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
             }
+            Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())) options@{
+                Tabs(if (vm.photoTab) listOf("Video", "GIF", "Photo") else listOf("Video", "GIF"),
+                    if (vm.exportPhoto) 2 else if (vm.exportGif) 1 else 0) {
+                    vm.exportGif = it == 1
+                    vm.exportPhoto = it == 2
+                }
             if (vm.exportGif) {
                 val size = GIF_SIZES.indexOf(vm.gifSize).coerceAtLeast(0)
                 SettingSlider("Resolution", "Smaller files load faster", GIF_SIZES.map { "${it}p" }, size.toFloat()) {
@@ -138,7 +117,7 @@ fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit, onPostHd: () -> Unit 
                     style = Type.Small.copy(fontSize = 13.sp),
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
-                return@Column
+                return@options
             }
             val res = exportResolutionOf(vm)
             val r = RESOLUTIONS.indexOf(res).coerceAtLeast(0)
@@ -152,7 +131,7 @@ fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit, onPostHd: () -> Unit 
                     style = Type.Small.copy(fontSize = 13.sp),
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
-                return@Column
+                return@options
             }
             val f = FRAME_RATES.indexOf(vm.exportFps).coerceAtLeast(2)
             SettingSlider("Frame rate", if (vm.exportFps >= 50) "Very smooth motion" else "Steady, everyday motion", FRAME_RATES.map { "$it" }, f.toFloat()) {
@@ -174,6 +153,14 @@ fun ExportSheet(vm: EditorViewModel, onExport: () -> Unit, onPostHd: () -> Unit 
                 style = Type.Small.copy(fontSize = 13.sp),
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
+            }
+            Spacer(Modifier.height(14.dp))
+            Box(Modifier.fillMaxWidth().heightIn(min=52.dp).clip(RoundedCornerShape(13.dp))
+                .background(Palette.Accent).clickable { vm.exportSheet = false; onExport() },
+                contentAlignment=Alignment.Center) {
+                Text(when { vm.exportPhoto -> "Export photo"; vm.exportGif -> "Export GIF"; else -> "Export video" },
+                    style=Type.BodyStrong.copy(color=Color.Black))
+            }
         }
     }
 }
@@ -220,7 +207,7 @@ private fun SettingSlider(title: String, hint: String, labels: List<String>, pos
         }
         Spacer(Modifier.height(12.dp))
         val last = (labels.size - 1).toFloat()
-        BoxWithConstraints(Modifier.fillMaxWidth().height(28.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp)) {
             val widthPx = constraints.maxWidth.toFloat()
             fun at(x: Float): Float {
                 val p = (x / widthPx * last).coerceIn(0f, last)

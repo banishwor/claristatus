@@ -67,6 +67,7 @@ internal fun QuickPostScreen(
 ) {
     val e = pick.edit
     val dark = pick.editing
+    com.claristatus.app.ui.theme.SystemBarContrast(!dark)
     val landscape = !e.changed && pick.meta.displayWidth > pick.meta.displayHeight
     val intro = if (landscape && framing.mode == LandscapeFramingMode.ROTATE && framing.intro) 5000L else 0L
     val split = if (fhd) 30_000L else 60_000L
@@ -101,7 +102,7 @@ internal fun QuickPostScreen(
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = aqua, surface = Palette.EditorTop)
         else lightColorScheme(primary = Color(0xff006b49), surface = Color.White, onSurface = ink)) {
         Surface(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!full) Row(Modifier.fillMaxWidth().heightIn(min = if (compactStage) 48.dp else 58.dp).padding(start = 6.dp, end = 14.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { back() }) { Icon(Icons.Default.ArrowBack, "Back", Modifier.size(21.dp)) }
@@ -231,7 +232,16 @@ private fun QuickPrepare(pick: QuickPick, edit: QuickEdit, fhd: Boolean, deliver
         } catch (_: TimeoutCancellationException) { failure = "Conversion timed out. Please retry." }
         catch (over: BitrateCeilingExceeded) { failure = over.quickMessage() }
         catch (cancel: CancellationException) { throw cancel }
-        catch (_: Exception) { failure = "Check your video and free space, then retry." }
+        catch (_: SecurityException) { failure = "Video access lost. Choose the video again." }
+        catch (_: java.io.FileNotFoundException) { failure = "A source file is unavailable. Check the video and music." }
+        catch (e: Exception) {
+            val full = generateSequence<Throwable>(e) { it.cause }.take(8).any {
+                (it as? android.system.ErrnoException)?.errno == android.system.OsConstants.ENOSPC ||
+                    it.message.orEmpty().contains("ENOSPC")
+            }
+            failure = if (full) "Not enough space. Free up storage on this phone, then retry."
+                else "Check your video and free space, then retry."
+        }
         finally { files?.forEach { it.file.delete() } }
     }
     DisposableEffect(Unit) { onDispose { parts?.forEach { it.file.delete() } } }

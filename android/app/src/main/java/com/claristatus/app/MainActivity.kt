@@ -73,7 +73,11 @@ class MainActivity : ComponentActivity() {
         io.github.artcraftandroid.capcraft.ClariStatusHandoff.directPost = { session, close ->
             PostHdDialog(session, close)
         }
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -159,11 +163,14 @@ class MainActivity : ComponentActivity() {
                 // Combined build: parts queued for on-phone Rust posting.
                 var rustPostParts by remember { mutableStateOf<List<RustPostPart>?>(null) }
 
+                var requestedTool by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
                 val photoPickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.PickVisualMedia()
                 ) { uri ->
+                    val tool = requestedTool
+                    requestedTool = null
                     if (uri != null) {
-                        viewModel.onVideoPicked(uri)
+                        viewModel.onVideoPicked(uri, tool)
                     }
                 }
 
@@ -243,63 +250,22 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // 4-Minute Limit Alert Dialog
-                if (durationError != null) {
-                    AlertDialog(
-                        onDismissRequest = { viewModel.dismissDurationError() },
-                        icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = ErrorRed) },
-                        title = { Text(stringResource(R.string.video_exceeds_limit), fontWeight = FontWeight.Bold, color = TextPrimary) },
-                        text = { Text(durationError ?: "", color = TextSecondary) },
-                        confirmButton = {
-                            Button(
-                                onClick = {
-                                    viewModel.dismissDurationError()
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                                    )
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground)
-                            ) {
-                                Text(stringResource(R.string.choose_another_video), fontWeight = FontWeight.Bold)
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { viewModel.dismissDurationError() }) {
-                                Text(stringResource(R.string.dismiss), color = TextSecondary)
-                            }
-                        },
-                        containerColor = ObsidianSurface
-                    )
-                }
-
-                // Metadata Failure Alert Dialog (UI pack A2): a corrupt or
-                // unsupported video used to fail silently on pick.
-                if (metadataError != null) {
-                    AlertDialog(
-                        onDismissRequest = { viewModel.dismissMetadataError() },
-                        icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = ErrorRed) },
-                        title = { Text(stringResource(R.string.couldnt_read_video), fontWeight = FontWeight.Bold, color = TextPrimary) },
-                        text = { Text(metadataError ?: "", color = TextSecondary) },
-                        confirmButton = {
-                            Button(
-                                onClick = {
-                                    viewModel.dismissMetadataError()
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                                    )
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground)
-                            ) {
-                                Text(stringResource(R.string.choose_another_video), fontWeight = FontWeight.Bold)
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { viewModel.dismissMetadataError() }) {
-                                Text(stringResource(R.string.dismiss), color = TextSecondary)
-                            }
-                        },
-                        containerColor = ObsidianSurface
-                    )
+                val pickError = durationError ?: metadataError
+                if (pickError != null) {
+                    val dismiss = {
+                        viewModel.dismissDurationError()
+                        viewModel.dismissMetadataError()
+                    }
+                    QuickSheet(if (durationError != null) "Video too long" else "Can’t open video", dismiss) {
+                        Text(pickError,modifier=Modifier.padding(vertical=16.dp))
+                        PrimaryAction("Choose another video") {
+                            dismiss()
+                            photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                        }
+                        TextButton(onClick=dismiss,modifier=Modifier.align(Alignment.CenterHorizontally)) {
+                            Text("Cancel",color=Color(0xff17221d))
+                        }
+                    }
                 }
 
                 // Confirm-cancel dialog (UI pack A4): Back during
@@ -341,12 +307,15 @@ class MainActivity : ComponentActivity() {
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     containerColor = ObsidianBackground
                 ) { innerPadding ->
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
+                            .background(if (selectedUri == null || quickPick?.editing == false) Color.White else ObsidianBackground)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     ) {
                         if (selectedUri == null) {
                             // 1. Initial State: CapCraft home kept as-is
@@ -357,7 +326,13 @@ class MainActivity : ComponentActivity() {
                             // hands off to it as before.
                             CapCraftHome(
                                 isLoadingMetadata = isLoadingMetadata,
+                                onQuickTool = { tool ->
+                                    pendingCapCraftEdit = false
+                                    requestedTool = tool
+                                    photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                                },
                                 onQuickConvert = {
+                                    requestedTool = null
                                     pendingCapCraftEdit = false
                                     photoPickerLauncher.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)

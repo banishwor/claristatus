@@ -1,6 +1,13 @@
 package com.claristatus.app.ui.components
 
 import android.net.Uri
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
+import io.github.artcraftandroid.capcraft.ui.LucideIcons
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -59,6 +66,7 @@ import kotlinx.coroutines.withContext
 fun CapCraftHome(
     isLoadingMetadata: Boolean,
     onQuickConvert: () -> Unit,
+    onQuickTool: (Int) -> Unit,
     onEditorExported: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -102,6 +110,7 @@ fun CapCraftHome(
 
     CapCraftTheme {
         val current = editor
+        com.claristatus.app.ui.theme.SystemBarContrast(current == null)
         if (current != null && ready?.isSuccess == true) {
             Box(modifier.fillMaxSize()) {
                 val picker: io.github.artcraftandroid.capcraft.ui.editor.MusicPicker = { length, scene, close, use ->
@@ -152,7 +161,11 @@ fun CapCraftHome(
                             header = header,
                             conversionTiles = { ConversionTiles() },
                             hasConversions = rememberHasConversions(),
-                            homeBottom = quickPost,
+                            dashboard = { video, photo, tools ->
+                                Dashboard(isLoadingMetadata, needsLink, {
+                                    if (needsLink) tab = 2 else onQuickConvert()
+                                }, onQuickTool, video, photo, tools)
+                            },
                             settingsAccount = {
                                 AccountSettingsRows(
                                     phase = phase,
@@ -217,9 +230,9 @@ private fun EditorIndependentSettings(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onHome)
-    val dark = isSystemInDarkTheme()
+    val dark = false
     val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
-    val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
+    val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF616970)
     Column(
         modifier.fillMaxSize()
             .background(if (dark) Color.Black else Color.White)
@@ -267,7 +280,7 @@ private fun EditorIndependentSettings(
 /** Muted section label matching the library Settings tab. */
 @Composable
 private fun SettingsSectionNative(label: String) {
-    val muted = if (isSystemInDarkTheme()) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
+    val muted = Color(0xff616970)
     Text(
         label, color = muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 4.dp)
@@ -288,7 +301,7 @@ private fun LicencesRows() {
     }
     var expanded by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<String?>(null) }
-    val muted = if (isSystemInDarkTheme()) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
+    val muted = Color(0xff616970)
     SettingsRowNative(label = "Licences", value = null) {
         expanded = !expanded
         if (!expanded) open = null
@@ -341,9 +354,9 @@ private fun HomeShell(
     modifier: Modifier,
     body: @Composable () -> Unit
 ) {
-    Column(modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize().background(Color.White).navigationBarsPadding()) {
         Column(
-            Modifier.fillMaxWidth().background(HeroGradient)
+            Modifier.fillMaxWidth().background(Color.White)
                 .statusBarsPadding().padding(bottom = 24.dp)
         ) { header() }
         Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp),
@@ -352,48 +365,62 @@ private fun HomeShell(
     }
 }
 
-/** Branding + badge left, WhatsApp status top-right. Two rows so
- * the chip never squeezes the title/badge at font scale 1.3. */
 @Composable
 private fun HomeHeader(phase: String, onStatusTap: () -> Unit) {
-    val fontScale = LocalDensity.current.fontScale
-    val showTagline = fontScale <= 1.15f
-    // At font scale 1.3 the title + chip at full sp widths exceed the
-    // 328dp row (run 49459994554: "ClariStat…" beside the chip), so
-    // cap their effective size near the normal-scale size instead of
-    // ellipsising the brand. Slightly under the normal sizes, since
-    // title + chip exactly fill the row at scale 1.0.
-    val titleSp = if (showTagline) 21f else 20f / fontScale
-    val chipSp = if (showTagline) 13f else 12.5f / fontScale
-    val badgeSp = if (showTagline) 11f else 11f / fontScale
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "ClariStatus", color = Color.White, fontWeight = FontWeight.Bold,
-                fontSize = titleSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            WhatsAppStatus(phase = phase, labelSp = chipSp, onClick = onStatusTap)
+    Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(buildAnnotatedString {
+            append("Clari")
+            withStyle(SpanStyle(color=Color(0xff00885a))) { append("Status") }
+        },fontWeight=FontWeight.Bold,fontSize=22.sp,color=Color(0xff16181b),
+            letterSpacing=(-.8).sp,modifier=Modifier.weight(1f))
+        WhatsAppStatus(phase,12f,onStatusTap)
+    }
+}
+
+@Composable
+private fun Dashboard(loading: Boolean, needsLink: Boolean, post: () -> Unit, quick: (Int) -> Unit,
+                      video: () -> Unit, photo: () -> Unit, all: () -> Unit) {
+    val ink = Color(0xff101a19)
+    Column(Modifier.fillMaxWidth().padding(horizontal=14.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            for (primary in listOf(true,false)) {
+                val tint = if (primary) ink else Color.White
+                Column(Modifier.weight(if (primary) 1.12f else 1f).fillMaxHeight()
+                    .clip(RoundedCornerShape(20.dp)).background(if (primary) Color(0xff00dc94) else Color(0xff212227))
+                    .clickable(enabled=!loading,onClick=if (primary) post else video)
+                    .padding(horizontal=13.dp,vertical=16.dp)) {
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        Icon(if (primary) Icons.AutoMirrored.Filled.Send else LucideIcons.Clapperboard,
+                            null,Modifier.size(32.dp),tint=tint)
+                        Icon(Icons.Default.NorthEast,null,Modifier.size(19.dp),tint=tint)
+                    }
+                    Spacer(Modifier.weight(1f).heightIn(min=16.dp))
+                    Spacer(Modifier.height(14.dp))
+                    Text(if (primary) "Quick Post" else "Advanced Editor",color=tint,fontSize=20.sp,
+                        lineHeight=23.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.5).sp)
+                    Text(if (!primary) "Edit or export" else if (loading) "Reading video…" else if (needsLink) "Link WhatsApp" else "Post to WhatsApp",
+                        color=tint,fontSize=13.sp,lineHeight=17.sp)
+                }
+            }
         }
-        Spacer(Modifier.height(2.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (showTagline) {
-                Text(
-                    "Clear status, full quality",
-                    color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.width(8.dp))
+        Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text("Quick tools",color=ink,fontSize=19.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+            TextButton(onClick=all) { Text("View all",color=Color(0xff007b51)) }
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            listOf("Trim" to LucideIcons.Scissors, "Text" to LucideIcons.Type, "Filter" to LucideIcons.Blend,
+                "Speed" to LucideIcons.Gauge, "Music" to LucideIcons.Music2).forEachIndexed { index, (name,icon) ->
+                Column(Modifier.weight(1f).clickable(enabled=!loading) { quick(index) },horizontalAlignment=Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().height(52.dp).background(Color(0xfff0f1f3),RoundedCornerShape(15.dp)),
+                        contentAlignment=Alignment.Center) { Icon(icon,null,Modifier.size(25.dp),tint=ink) }
+                    Text(name,color=ink,fontSize=12.sp,modifier=Modifier.padding(top=5.dp))
+                }
             }
-            Surface(color = Color(0xFF25D366), shape = RoundedCornerShape(10.dp)) {
-                // Near-black on WhatsApp green (86ec912); 8e94c52's
-                // header rewrite accidentally restored white here.
-                Text(
-                    "1080p • Full quality", color = Color(0xFF0B141A),
-                    fontSize = badgeSp.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
-            }
+        }
+        TextButton(onClick=photo) {
+            Icon(Icons.Default.Image,null,Modifier.size(18.dp),tint=ink)
+            Spacer(Modifier.width(6.dp))
+            Text("Edit photo",color=ink)
         }
     }
 }
@@ -407,24 +434,14 @@ private fun WhatsAppStatus(phase: String, labelSp: Float = 13f, onClick: () -> U
         "starting", "disconnected" -> Triple("WhatsApp · Resuming…", "WhatsApp resuming", Color(0xFFFFC107))
         else -> Triple("Link WhatsApp", "Link WhatsApp", Color(0xFFFFB300))
     }
-    Surface(
-        color = Color.White.copy(alpha = 0.25f),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.heightIn(min = 44.dp)
-            .semantics(mergeDescendants = true) { contentDescription = fullLabel }
-            .clickable(onClickLabel = fullLabel, onClick = onClick)
-    ) {
-        Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Surface(color = dot, shape = RoundedCornerShape(4.dp),
-                modifier = Modifier.size(8.dp)) {}
-            Text(
-                label, color = Color.White, fontWeight = FontWeight.Bold,
-                fontSize = labelSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
+    val linked = phase == "connected"
+    Surface(color=if (linked) Color(0xffd7f9ea) else Color(0xfff1f2f4),shape=RoundedCornerShape(24.dp),
+        modifier=Modifier.heightIn(min=48.dp).semantics(mergeDescendants=true) { contentDescription=fullLabel }
+            .clickable(onClickLabel=fullLabel,onClick=onClick)) {
+        Row(Modifier.padding(horizontal=11.dp),verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(dot,RoundedCornerShape(4.dp)))
+            Spacer(Modifier.width(6.dp))
+            Text(label.removePrefix("WhatsApp · "),color=Color(0xff152420),fontSize=labelSp.sp,fontWeight=FontWeight.Medium)
         }
     }
 }
@@ -537,9 +554,9 @@ private fun AccountSettingsRows(phase: String, onLink: () -> Unit) {
 /** One Settings row matching CapCraft's SettingRow (60dp, hairline). */
 @Composable
 private fun SettingsRowNative(label: String, value: String?, onClick: (() -> Unit)?) {
-    val dark = isSystemInDarkTheme()
+    val dark = false
     val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
-    val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
+    val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF616970)
     val hairline = if (dark) Color(0xFF2A2A2E) else Color(0xFFECECEE)
     Column(
         Modifier.fillMaxWidth()
@@ -566,13 +583,18 @@ private fun AboutClariStatus() {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "?"
     }
-    val dark = isSystemInDarkTheme()
+    val dark = false
     val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
-    val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
+    val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF616970)
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Box(Modifier.size(88.dp).background(Color(0xff00dc94), RoundedCornerShape(26.dp)),
+            contentAlignment=Alignment.Center) {
+            Icon(Icons.AutoMirrored.Filled.Send,null,Modifier.size(44.dp),tint=Color(0xff08221a))
+        }
+        Spacer(Modifier.height(14.dp))
         Text("ClariStatus", color = ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Text("Version $version", color = muted, fontSize = 13.sp)
@@ -583,6 +605,15 @@ private fun AboutClariStatus() {
             color = muted, fontSize = 14.sp
         )
         Spacer(Modifier.height(16.dp))
+        var credits by rememberSaveable { mutableStateOf(false) }
+        TextButton(onClick={ credits = !credits },modifier=Modifier.heightIn(min=48.dp)) {
+            Text(if (credits) "Hide credits" else "Credits",color=Color(0xff007b51))
+        }
+        if (credits) {
+            Text("ClariStatus by Bani",color=ink,fontWeight=FontWeight.Bold)
+            Text("Video editor · CapCraft",color=muted)
+            Spacer(Modifier.height(12.dp))
+        }
         Text(
             "The video editor is CapCraft, free software under the GNU " +
                 "Affero General Public License, version 3 or later. Its " +

@@ -447,6 +447,10 @@ walk_quick_edit() {
       sleep 1
       shot "${prefix}_youtube"; dumpwin "${prefix}_youtube"
       grep -q "Song or artist" "emulator_dumps/${prefix}_youtube.xml" || exit 1
+      grep -q "Downloaded" "emulator_dumps/${prefix}_youtube.xml" || exit 1
+      tap_text "Downloaded" || exit 1
+      sleep 1; shot "${prefix}_downloads"; dumpwin "${prefix}_downloads"
+      tap_text "Recent" || exit 1
       back
     fi
   done

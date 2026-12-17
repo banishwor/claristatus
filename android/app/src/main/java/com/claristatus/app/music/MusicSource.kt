@@ -36,32 +36,43 @@ internal fun parseTracks(root: JSONObject): List<Track> {
             val rows = sections.optJSONObject(i)?.optJSONObject("musicShelfRenderer")?.optJSONArray("contents") ?: continue
             for (j in 0 until rows.length()) {
                 val row = rows.optJSONObject(j)?.optJSONObject("musicResponsiveListItemRenderer") ?: continue
-                val id = row.optJSONObject("playlistItemData")?.optString("videoId") ?: continue
-                fun column(n: Int) = row.optJSONArray("flexColumns")?.optJSONObject(n)
-                    ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text")
-                    ?.optJSONArray("runs")?.optJSONObject(0)?.optString("text").orEmpty()
-                if (idPattern.matches(id) && column(0).isNotBlank()) tracks += Track(id, column(0), column(1),
-                    row.optJSONObject("thumbnail")?.optJSONObject("musicThumbnailRenderer")?.optJSONObject("thumbnail")
-                        ?.optJSONArray("thumbnails")?.let { it.optJSONObject(it.length()-1)?.optString("url") }.orEmpty())
+                trackFromRow(row)?.let { tracks.add(it) }
             }
         }
     }
     return tracks.distinctBy { it.id }
 }
 
-internal fun searchSongs(query: String): List<Track> {
+internal suspend fun searchSongs(query: String, trending: Boolean = false): List<Track> {
     val identity = JSONObject().put("clientName", "WEB_REMIX").put("clientVersion", version)
         .put("hl", "en").put("gl", "IN")
     val body = JSONObject().put("context", JSONObject().put("client", identity))
         .put("query", query.trim()).put("params", "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D")
-    val request = Request.Builder().url("https://music.youtube.com/youtubei/v1/search?prettyPrint=false")
+    if (trending) {
+        body.remove("query")
+        body.remove("params")
+        body.put("browseId", "FEmusic_charts")
+    }
+    val endpoint = if (trending) "browse" else "search"
+    val request = Request.Builder().url("https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false")
         .header("X-YouTube-Client-Name", "67").header("X-YouTube-Client-Version", version)
         .header("User-Agent", AGENT).post(body.toString().toRequestBody("application/json".toMediaType())).build()
-    return client.newCall(request).execute().use {
-        if (!it.isSuccessful) throw MusicError("Search HTTP ${it.code}")
-        val root = JSONObject(it.body?.string().orEmpty())
-        Visitor.observe(root.optJSONObject("responseContext")?.optString("visitorData"))
-        parseTracks(root)
+    val call = client.newCall(request)
+    return suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resumeWith(Result.failure(e))
+            }
+            override fun onResponse(call: Call, response: Response) {
+                continuation.resumeWith(runCatching { response.use {
+                                if (!it.isSuccessful) throw MusicError("Search HTTP ${it.code}")
+                    val root = JSONObject(it.body?.string().orEmpty())
+                    Visitor.observe(root.optJSONObject("responseContext")?.optString("visitorData"))
+        if (trending) chartTracks(root) else parseTracks(root)
+                } })
+            }
+        })
     }
 }
 
@@ -172,4 +183,33 @@ private suspend fun transfer(source: Source, temp: File, progress: (Long, Long) 
             }
         } while (done < total)
     }
+}
+
+private fun trackFromRow(row: JSONObject): Track? {
+    val id = row.optJSONObject("playlistItemData")?.optString("videoId") ?: return null
+    fun column(n: Int) = row.optJSONArray("flexColumns")?.optJSONObject(n)
+        ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text")
+        ?.optJSONArray("runs")?.optJSONObject(0)?.optString("text").orEmpty()
+    if (idPattern.matches(id) && column(0).isNotBlank()) return Track(id, column(0), column(1),
+        row.optJSONObject("thumbnail")?.optJSONObject("musicThumbnailRenderer")?.optJSONObject("thumbnail")
+            ?.optJSONArray("thumbnails")?.let { it.optJSONObject(it.length()-1)?.optString("url") }.orEmpty())
+    return null
+}
+
+// Only display ranked songs supplied by the charts service. Never substitute search history.
+internal fun chartTracks(root: JSONObject): List<Track> {
+    val tracks = mutableListOf<Track>()
+    fun visit(node: Any?, depth: Int) {
+        if (depth > 24 || tracks.size >= 40) return
+        when (node) {
+            is JSONObject -> {
+                val row = node.optJSONObject("musicResponsiveListItemRenderer")
+                if (row != null) trackFromRow(row)?.let { tracks.add(it) }
+                else node.keys().forEach { visit(node.opt(it), depth + 1) }
+            }
+            is org.json.JSONArray -> for (i in 0 until node.length()) visit(node.opt(i), depth + 1)
+        }
+    }
+    visit(root.optJSONObject("contents"), 0)
+    return tracks.distinctBy { it.id }
 }

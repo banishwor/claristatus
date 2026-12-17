@@ -1,5 +1,7 @@
 package com.claristatus.app.ui.components
 
+import androidx.compose.foundation.horizontalScroll
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -784,34 +786,6 @@ object SessionStartGuard {
     suspend fun <T> run(block: suspend () -> T): T = mutex.withLock { block() }
 }
 
-@Composable
-fun RecentProjectsCard() {
-    val context = LocalContext.current
-    var items by remember { mutableStateOf(com.claristatus.app.domain.RecentProjects.list(context)) }
-    var repost by remember { mutableStateOf<com.claristatus.app.domain.RecentProject?>(null) }
-    if (items.isEmpty()) return
-    Surface(color = ObsidianCard, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, ObsidianBorder),
-        modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Recent conversions", color = TextPrimary, fontWeight = FontWeight.Bold)
-            items.forEach { item ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) { Text(item.label, color = TextSecondary, fontSize = 13.sp); Text(listOf(item.width?.let{"${item.width}×${item.height}"} ?: "dims unknown", item.bitrate?.let{"${it/1000} kbps overall"} ?: "bitrate unknown", item.sizeBytes?.let{"${it/1024} KB"} ?: "size unknown", item.sha256?.take(12) ?: "sha unknown").joinToString(" · "), color = TextSecondary, fontSize = 11.sp) }
-                    TextButton(onClick = { repost = item }) { Text("Repost") }
-                    TextButton(onClick = {
-                        com.claristatus.app.domain.RecentProjects.delete(context, item.id)
-                        items = com.claristatus.app.domain.RecentProjects.list(context)
-                    }) { Text("Delete") }
-                }
-            }
-        }
-    }
-    repost?.let { item ->
-        val f = File(item.convertedPath)
-        RustPostDialog(parts = listOf(RustPostPart(f, 0L, 0, 0)), onDismiss = { repost = null })
-    }
-}
-
 /**
  * Check-for-updates as an inline Settings row (Account/App/About
  * sections, updates inline — Friday's call, Jarvis accepted): same
@@ -879,19 +853,7 @@ fun UpdateSettingsRow() {
     }
 }
 
-/** True when there is at least one recent conversion to tile. */
-@Composable
-fun rememberHasConversions(): Boolean {
-    val context = LocalContext.current
-    return remember { com.claristatus.app.domain.RecentProjects.list(context).isNotEmpty() }
-}
-
-/**
- * Recent-conversion tiles for the home Recent projects strip:
- * thumbnail (gradient fallback), Posted pill, Repost affordance.
- * Tap reposts through the same dialog as the old card; long-press
- * deletes (metadata + copy) behind a confirm.
- */
+/** Converted copies can be reposted but cannot reopen an editing timeline. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConversionTiles() {
@@ -899,7 +861,11 @@ fun ConversionTiles() {
     var items by remember { mutableStateOf(com.claristatus.app.domain.RecentProjects.list(context)) }
     var repost by remember { mutableStateOf<com.claristatus.app.domain.RecentProject?>(null) }
     var deleting by remember { mutableStateOf<com.claristatus.app.domain.RecentProject?>(null) }
-    items.take(12).forEach { item ->
+    if (items.isEmpty()) return
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Converted videos", color = Color(0xff191b20), fontWeight = FontWeight.Bold)
+        items.forEach { item -> key(item.id) {
         val thumb by produceState<Bitmap?>(null, item.convertedPath) {
             value = ThumbnailExtractor.extractFrame(context, Uri.fromFile(File(item.convertedPath)), 0L, 160, 160)
         }
@@ -912,13 +878,6 @@ fun ConversionTiles() {
                 Image(it.asImageBitmap(), contentDescription = null,
                     contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
-            Surface(
-                color = Color(0xFF00A651), shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.align(Alignment.TopStart).padding(4.dp)
-            ) {
-                Text("Posted", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
-            }
             Column(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000))))
@@ -930,6 +889,7 @@ fun ConversionTiles() {
             }
         }
     }
+    } }
     repost?.let { item ->
         RustPostDialog(parts = listOf(RustPostPart(File(item.convertedPath), 0L, 0, 0)),
             onDismiss = { repost = null })
@@ -938,7 +898,7 @@ fun ConversionTiles() {
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete conversion?") },
-            text = { Text("Removes ${item.label} from Recent projects and deletes the converted copy.") },
+            text = { Text("Deletes the converted copy of ${item.label}. The original is kept.") },
             confirmButton = {
                 TextButton(onClick = {
                     com.claristatus.app.domain.RecentProjects.delete(context, item.id)

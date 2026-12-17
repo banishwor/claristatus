@@ -1,5 +1,7 @@
 # ClariStatus Roadmap
 
+- [ ] [PR #92](https://github.com/banishwor/claristatus/pull/92) — Shared live music search and preview, waveform selection, cached playback and separate converted videos in Projects. Pending phone proof and review.
+
 - [ ] Edge-to-edge dashboard, Quick tools, Post HD and Export sheets, Settings and About — pending screenshot review and phone proof.
 
 - [x] [YouTube Music picker](https://github.com/banishwor/claristatus/pull/88) for Quick Edit and CapCraft — music and UI passed Bani’s phone test at `c779961`. Sophi and Friday passed feature review. Both build workflows now configure and verify Esei on main and release builds.

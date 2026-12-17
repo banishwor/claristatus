@@ -30,7 +30,7 @@ internal fun Listen(track: Track, dir: File, stop: () -> Unit, started: () -> Un
     DisposableEffect(player) {
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) = next()
-            override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) started() }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) started() else if (player.playbackState == Player.STATE_READY && player.currentPosition > 0) stop() }
             override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) stop() }
         })
         onDispose { player.release() }

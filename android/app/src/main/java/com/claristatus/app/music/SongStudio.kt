@@ -125,6 +125,7 @@ internal fun SongStudio(song: Ready, lengthUs: Long, scene: SongScene, initial: 
     }
     DisposableEffect(player) {
         player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying && playing) playing = false }
             override fun onPlayerError(error: PlaybackException) {
                 failure = "Preview failed. Try again or change the song."
                 playing = false

@@ -776,7 +776,7 @@ fun UpdateSettingsRow() {
                         val best = releases.filter { !it.second }.maxByOrNull { com.claristatus.app.domain.UpdateChecker.releaseNumber(it.first) ?: -1 }
                         val tag = best?.first ?: ""
                         val vc = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrNull()?.takeIf { it in 1 until Int.MAX_VALUE.toLong() }?.toInt()
-                        if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isNewer(tag, vc)) {
+                        if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isNewer(tag, vc, com.claristatus.app.domain.UpdateChecker.publishedVersionCode(best.third))) {
                             apkUrl = com.claristatus.app.domain.UpdateChecker.apkAssetUrl(best.third)
                             status = if (apkUrl != null) "Update available: $tag" else "Update found but download unavailable — try manual download"
                         } else status = if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isValidTag(tag)) "Up to date" else "Update check failed — unrecognised release"

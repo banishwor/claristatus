@@ -5,7 +5,7 @@
 [![Kotlin](https://img.shields.io/badge/Language-Kotlin%20%7C%20Jetpack%20Compose-purple.svg)](https://kotlinlang.org)
 [![Companion](https://img.shields.io/badge/PC%20Companion-Electron%20%7C%20Baileys-brightgreen.svg)](https://github.com/WhiskeySockets/Baileys)
 
-**ClariStatus** is a 100% free, private, and open-source (AGPL-3.0-or-later) video compressor and WhatsApp Status optimizer for Android paired with an optional Desktop Companion. It bypasses WhatsApp's aggressive status degradation, delivering crisp **1080p Full HD (1152 × 1920 @ 3.2 Mbps)** and **720p HD (768 × 1280 @ 2.2 Mbps)** status videos with **zero ads, zero subscriptions, zero coin paywalls, and zero external cloud servers**.
+**ClariStatus** is a 100% free, private, and open-source (AGPL-3.0-or-later) video compressor and WhatsApp Status optimizer for Android paired with an optional Desktop Companion. It bypasses WhatsApp's aggressive status degradation, delivering crisp **1080p Full HD (1152 × 1920; Classic 3.2 Mbps or 4/8/12 Mbps quality choice on-phone)** and **720p HD (768 × 1280 @ 2.2 Mbps)** status videos with **zero ads, zero subscriptions, zero coin paywalls, and zero external cloud servers**.
 
 ---
 
@@ -26,7 +26,7 @@ ClariStatus provides two workflows tailored to your setup:
 graph TD
     A["🎬 Original High-Res Video"] --> B["ClariStatus Android App"]
     B --> C{"Select Quality & Framing"}
-    C -->|"≤ 30s Clips (1080p FHD)"| D["Transcode to 1152 × 1920 @ 3.2 Mbps (H.264 High / Rec.709)"]
+    C -->|"≤ 30s Clips (1080p FHD)"| D["Transcode to 1152 × 1920, Classic 3.2 / 4/8/12 Mbps on-phone (H.264 High / Rec.709)"]
     C -->|"30s–60s Clips (720p HD)"| E["Transcode to 768 × 1280 @ 2.2 Mbps"]
     D --> F["💻 Tap 'Send via PC Companion' (LAN / Hotspot)"]
     F --> G["WhatsApp Web Multi-Device Socket"]
@@ -36,9 +36,10 @@ graph TD
     J --> K["✨ Crystal Clear 720p HD Status!"]
 ```
 
-### 1. 1080p Full HD (`1152 × 1920 @ 3.2 Mbps`) — *Via PC Companion*
+### 1. 1080p Full HD (`1152 × 1920`) — *On-phone primary, PC Companion fallback*
+* Quick Post and Editor Post HD: Classic 3.2 Mbps, or quality choice 4/8/12 Mbps (Editor default 8).
 * **Why it works:** WhatsApp Web / Multi-Device desktop sockets upload directly to WhatsApp's CDN without Android's aggressive status downscaler.
-* Transcodes via hardware `MediaCodec` / Media3 Transformer to the calibrated canvas: **1152 × 1920**, **H.264 High Profile**, **Rec.709 SDR**, **1.0s I-Frame interval**, **30 FPS**, and **3.2 Mbps** (keeping 30s clips around ~12.5–13.5 MB, safely under WhatsApp's 16 MB re-encode trigger).
+* Transcodes via hardware `MediaCodec` / Media3 Transformer to the calibrated canvas: **1152 × 1920**, **H.264 High Profile**, **Rec.709 SDR**, **1.0s I-Frame interval**, **30 FPS**, and **3.2 Mbps** (30s Classic clips ~12.5–13.5 MB; ladder tests 2026-12-15 found no 16 MB re-encode trigger — a 25.6 MB Status passed WhatsApp untouched, and 12 Mbps passed on Android and iOS).
 * Transfers directly over local Wi-Fi or Mobile Hotspot to your PC Companion desktop app.
 
 ### 2. 720p HD (`768 × 1280 @ 2.2 Mbps`) — *Via Phone Direct (2-Step)*
@@ -49,6 +50,12 @@ graph TD
 ---
 
 ## ✨ Key Features
+
+### Current app (r19)
+* **On-phone WhatsApp posting** is the primary route (whatsapp-rust client, pair once); PC companion and hosted companion are fallbacks.
+* **Quick Post**: pick, optional basic edit (trim/text/filter/speed/music), Classic default or 4/8/12 Mbps, post HD to Status or Send HD to a contact.
+* **CapCraft editor** inside the app (`capcraft/` folder, AGPL): advanced edit, **Post HD** straight to Status/Send HD (one encode, 4/8/12 Mbps default 8), or **Export** then Post from the Saved page.
+* Light home, dark editor, hero 1080p Full quality badge, WhatsApp chip, tools + View all, Recent projects, Settings tab.
 
 ### 📱 Android App (`android/`)
 * **💎 Pure Status Quality**: Outputs calibrated 1080p FHD (`1152 × 1920`) and 720p HD (`768 × 1280`) with `moov` faststart and Rec.709 color preservation.
@@ -66,7 +73,7 @@ graph TD
   * Multi-interface UDP broadcast (`port 3001`) + parallel HTTP subnet sweep (`port 3000`) automatically locates your PC Companion on both home Wi-Fi and Mobile Hotspot (`192.168.43.x`).
   * Built-in Mobile Hotspot troubleshooting guide inside the send dialog to bypass router AP/Client Isolation.
 * **⚡ Hardware Accelerated & 100% Offline**: Uses AndroidX Media3 Transformer and native `MediaCodec` inside a foreground service.
-* **🌑 Dark-only theme**: The Android app always uses its dark Obsidian theme; there is no light theme.
+* **Theme**: light home, dark editor; no theme toggle for now.
 * **☎️ WhatsApp number validation**: The companion send dialog checks the recipient number before sending — enter the country code plus number (for example `919876543210`); malformed numbers are flagged inline, and a 10-digit number warns that the country code looks missing.
 * **📍 PC address follows discovery**: When discovery finds the PC at a new address, the dialog's PC IP field updates to match — unless you have hand-edited the field, in which case your typed address is left untouched.
 

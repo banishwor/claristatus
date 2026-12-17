@@ -15,6 +15,9 @@ Android can use Esei's WebView provider with the Gradle properties
 `ESEI_GOOGLE_API_KEY` and `ESEI_REQUEST_KEY`. Both default to empty, so
 the provider is off in an unconfigured build. Use only approved public
 client parameters since BuildConfig values ship in the app. No user login.
+On lucy/youtube-music both CI workflows extract only the two public constants
+from the SHA-256 checked Esei source at e957dc9 and verify their presence
+in the debug APK. Other branches and local builds keep their existing defaults.
 The desktop probe cannot test that provider. Compare Esei and ClariStatus
 on the same phone, network and cleared track before attributing the 403.
 

@@ -11,7 +11,7 @@ name: Build CapCraft APK
 on:
   workflow_dispatch:
   push:
-    branches: [feat/capcraft]
+    branches: [feat/capcraft, lucy/youtube-music]
 
 permissions:
   contents: read
@@ -34,6 +34,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Configure public Esei Android client for music spike
+        if: github.ref == 'refs/heads/lucy/youtube-music'
+        run: python3 .github/scripts/esei_client.py
 
       - name: Verify imported CapCraft + AGPL licence
         run: |
@@ -142,6 +146,10 @@ jobs:
         run: |
           eval "$(../capcraft/src/scripts/mobile-env.sh aarch64-linux-android)"
           bash gradlew assembleDebug -Pcapcraft.abis=arm64-v8a --no-daemon
+
+      - name: Verify Esei configuration in DEX
+        if: github.ref == 'refs/heads/lucy/youtube-music'
+        run: python3 .github/scripts/esei_client.py android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Verify APK (checklist)
         run: |

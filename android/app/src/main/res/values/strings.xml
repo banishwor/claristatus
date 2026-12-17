@@ -109,7 +109,7 @@
     <string name="guidance_720p_only">• Tap \'720p\' -&gt; send to your own chat in HD -&gt; forward to My Status.</string>
     <string name="all_stories_ready">All Stories Ready!</string>
     <string name="batch_summary">%1$d parts • %2$s • %3$s MB total</string>
-    <string name="guidance_batch_1080p_available">• Tap \'1080p\' for pure 1080p via PC Companion.\n• Tap \'720p\' to share via phone chat in HD.</string>
+    <string name="guidance_batch_1080p_available">• Post in HD from this phone.</string>
     <string name="part_of_total">Part %1$d of %2$d</string>
     <string name="part_detail">%1$ss • %2$s MB</string>
     <string name="sent">Sent</string>
@@ -119,7 +119,7 @@
     <string name="size_mb">%1$s MB</string>
     <string name="saved_percent">-%1$d%%</string>
     <string name="compressed">Compressed</string>
-    <string name="guidance_single_1080p_available">• Tap \'1080p\' to send via PC Companion for pure 1080p.\n• Tap \'720p\' to send to your own chat in HD.</string>
+    <string name="guidance_single_1080p_available">• Post in HD from this phone.</string>
     <string name="send_interrupted_checking">The app was closed during the last send. Checking with the PC whether it arrived…</string>
     <string name="send_interrupted_unknown">The last send was interrupted and its status is unknown. Check WhatsApp first — if the video did not arrive, tap Retry to send it again, or Discard to forget it.</string>
     <string name="send_interrupted_discarded">Interrupted send discarded.</string>

@@ -201,7 +201,7 @@ fun ExportSuccessDialog(
 
                 // Demoted routes (Bani, 12 Dec 2026): PC Companion / share stay
                 // reachable as secondary actions, not primary.
-                if (is1080pAvailable) {
+                if (false && is1080pAvailable) { // PC companion hidden (Bani), code kept
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)

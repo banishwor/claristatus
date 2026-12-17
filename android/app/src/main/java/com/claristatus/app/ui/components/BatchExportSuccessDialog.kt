@@ -200,7 +200,7 @@ fun BatchExportSuccessDialog(
                                     // part shows a checkmark and re-send is
                                     // disabled (UI pack C3); the 720p phone
                                     // route stays available.
-                                    if (is1080pAvailable) {
+                                    if (false && is1080pAvailable) { // PC companion hidden (Bani), code kept
                                         val isSent = file != null && isPartSent(file)
                                         Button(
                                             onClick = { if (file != null) onSendViaCompanion(segment) },

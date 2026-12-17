@@ -430,6 +430,9 @@ fun HomeScreen(
                         showingTrash = showingTrash,
                         onShowTrash = { showingTrash = it; managing = null },
                         onTrashMenu = { trashMenu = it },
+                        conversionTiles = conversionTiles,
+                        hasConversions = hasConversions,
+                        conversionNames = conversionNames,
                     )
                     else -> SettingsTab(onLicences = { licences = true }, onAbout = { about = true }, onCleared = { message = it }, account = settingsAccount, hasAccount = hasSettingsAccount, app = settingsApp)
                 }
@@ -934,6 +937,9 @@ private fun ProjectsTab(
     showingTrash: Boolean,
     onShowTrash: (Boolean) -> Unit,
     onTrashMenu: (ProjectSummary) -> Unit,
+    conversionTiles: @Composable (String) -> Unit = {},
+    hasConversions: Boolean = false,
+    conversionNames: List<String> = emptyList(),
 ) {
     var query by remember { mutableStateOf("") }
     // All, Video and Photo, as the reference's chips sort its projects
@@ -1037,13 +1043,24 @@ private fun ProjectsTab(
                     )
                 }
             }
+            val showConversions = hasConversions && kind != 2 &&
+                (!searching || query.isBlank() || conversionNames.any { it.contains(query.trim(), ignoreCase = true) })
+            if (showConversions) {
+                Text("Converted videos", style = ink(16f, FontWeight.Medium),
+                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 6.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    conversionTiles(if (searching) query.trim() else "")
+                }
+            }
             when {
                 shown == null -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Palette.Accent, modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
                 }
-                shown.isEmpty() -> Box(Modifier.fillMaxWidth().padding(top = 96.dp), contentAlignment = Alignment.Center) {
+                shown.isEmpty() && !showConversions -> Box(Modifier.fillMaxWidth().padding(top = 96.dp), contentAlignment = Alignment.Center) {
                     Text(if (searching && query.isNotBlank()) "No projects found" else "No projects yet", style = ink(14f, color = Home.Muted))
                 }
+                shown.isEmpty() -> Unit
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
                     items(shown, key = { it.path }) { p ->
                         ProjectRow(

@@ -785,7 +785,7 @@ fun UpdateSettingsRow() {
 /** Converted copies can be reposted but cannot reopen an editing timeline. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ConversionTiles() {
+fun ConversionTiles(query: String = "") {
     val context = LocalContext.current
     var items by remember { mutableStateOf(com.claristatus.app.domain.RecentProjects.list(context)) }
     var repost by remember { mutableStateOf<com.claristatus.app.domain.RecentProject?>(null) }

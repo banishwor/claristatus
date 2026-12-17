@@ -153,7 +153,8 @@ fun CapCraftHome(
                             tab = tab,
                             onTabChange = { tab = it },
                             header = header,
-                            conversionTiles = { ConversionTiles() },
+                            conversionTiles = { q -> ConversionTiles(q) },
+                            conversionNames = rememberConversionNames(),
                             dashboard = { video, photo, tools ->
                                 Dashboard(isLoadingMetadata, needsLink, {
                                     if (needsLink) tab = 2 else onQuickConvert()

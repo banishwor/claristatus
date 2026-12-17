@@ -2,6 +2,8 @@
 
 - [x] [YouTube Music picker](https://github.com/banishwor/claristatus/pull/88) for Quick Edit and CapCraft — music and UI passed Bani’s phone test at `c779961`. Sophi and Friday passed feature review. Both build workflows now configure and verify Esei on main and release builds.
 
+- [ ] Quick Post review and optional first-part captions for Status and Send HD. Pending device verification.
+
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >
 > Last updated: 2026-12-17 · Latest release: r19 · Main: `32c9f97` (PR #88 YouTube Music picker merged)

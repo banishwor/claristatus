@@ -240,7 +240,6 @@ fun HomeScreen(
     onTabChange: (Int) -> Unit = {},
     header: @Composable () -> Unit = {},
     conversionTiles: @Composable () -> Unit = {},
-    hasConversions: Boolean = false,
     homeBottom: @Composable () -> Unit = {},
     dashboard: (@Composable (newVideo: () -> Unit, photo: () -> Unit, tools: () -> Unit) -> Unit)? = null,
     settingsAccount: @Composable () -> Unit = {},
@@ -414,12 +413,11 @@ fun HomeScreen(
                         header = header,
                         dashboard = dashboard,
                         projectMenu = { menuFor = it },
-                        conversionTiles = conversionTiles,
-                        hasConversions = hasConversions,
                         onAllProjects = { onTabChange(1) },
                         onSearch = { onTabChange(1); searching = true },
                     )
                     1 -> ProjectsTab(
+                        conversionTiles = conversionTiles,
                         projects = projects,
                         searching = searching,
                         onSearching = { searching = it },
@@ -592,8 +590,6 @@ private fun EditTab(
     dashboard: (@Composable (newVideo: () -> Unit, photo: () -> Unit, tools: () -> Unit) -> Unit)?,
     projectMenu: (ProjectSummary) -> Unit,
     header: @Composable () -> Unit = {},
-    conversionTiles: @Composable () -> Unit = {},
-    hasConversions: Boolean = false,
 ) {
     var showAllTools by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
@@ -608,7 +604,7 @@ private fun EditTab(
                 }
             }
             Column(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                if (projects.isEmpty() && !hasConversions) {
+                if (projects.isEmpty()) {
                     Text("Your edits will appear here.",style=ink(14f,color=Color(0xff62656b)))
                 }
                 projects.take(4).chunked(2).forEach { pair ->
@@ -636,8 +632,6 @@ private fun EditTab(
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
-                if (hasConversions) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement=Arrangement.spacedBy(10.dp)) { conversionTiles() }
                 Spacer(Modifier.height(12.dp))
             }
         }
@@ -669,21 +663,18 @@ private fun EditTab(
                 Spacer(Modifier.height(10.dp))
             }
         }
-        if (projects.isNotEmpty() || hasConversions) {
+        if (projects.isNotEmpty()) {
             Text(
                 "Recent projects",
                 style = ink(cappedSp(15f), FontWeight.Bold),
                 modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
             )
-            // Conversions (host tiles, Posted + Repost) live inside the
-            // same Recent projects strip as editor projects: one section.
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                conversionTiles()
                 projects.take(12).forEach { p -> StripTile(p) { onOpen(p) } }
                 Box(
                     Modifier.size(46.dp, 64.dp)
@@ -930,6 +921,7 @@ private fun rememberCover(p: ProjectSummary): android.graphics.Bitmap? {
 
 @Composable
 private fun ProjectsTab(
+    conversionTiles: @Composable () -> Unit,
     projects: List<ProjectSummary>?,
     searching: Boolean,
     onSearching: (Boolean) -> Unit,
@@ -1023,6 +1015,7 @@ private fun ProjectsTab(
                 }
                 return@Column
             }
+            if (!searching && managing == null) conversionTiles()
             if (!projects.isNullOrEmpty()) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("All", "Video", "Photo").forEachIndexed { i, name ->

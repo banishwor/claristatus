@@ -726,18 +726,6 @@ internal fun homeConnection(phase: String): HomeConnection = when (phase) {
     else -> HomeConnection.UNKNOWN
 }
 
-/**
- * True when Settings is selected but the editor engine has not
- * started successfully (still loading, or failed): the app-side
- * Settings surface renders instead of the editor-gated HomeScreen,
- * so the chip always opens something.
- */
-internal fun settingsOpensWithoutEditor(tab: Int, editorSucceeded: Boolean): Boolean =
-    tab == 2 && !editorSucceeded
-
-/**
- * Settings without the editor engine (Lucy finding, PR #70): the
-
 internal fun walkPhase(context: android.content.Context): String {
     check(com.claristatus.app.BuildConfig.CONNECTION_WALK)
     val file = java.io.File(context.filesDir, "connection-walk")

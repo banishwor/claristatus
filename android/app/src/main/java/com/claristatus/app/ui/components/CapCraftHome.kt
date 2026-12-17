@@ -673,3 +673,73 @@ private fun rememberWhatsAppPhase(): String {
     }
     return phase
 }
+internal enum class PostAction { PICK, LINK, WAIT }
+internal enum class LinkOrigin { SETTINGS, QUICK_POST }
+
+internal fun LinkOrigin?.resumesQuickPost() = this == LinkOrigin.QUICK_POST
+
+internal enum class HomeConnection(
+    val label: String,
+    val action: PostAction,
+    val linkLabel: String? = null
+) {
+    CONNECTED("Connected", PostAction.PICK),
+    UNLINKED("Link WhatsApp", PostAction.LINK, "Link WhatsApp"),
+    PAIRING("Pairing…", PostAction.LINK, "Continue pairing"),
+    RETRY("Pairing failed", PostAction.LINK, "Retry pairing"),
+    EXPIRED("Code expired", PostAction.LINK, "Request new code"),
+    FAILED("Connection failed", PostAction.LINK, "Reconnect WhatsApp"),
+    RESUMING("Resuming…", PostAction.WAIT),
+    CHECKING("Checking…", PostAction.WAIT),
+    RESTRICTED("Temporarily restricted", PostAction.WAIT),
+    OUTDATED("Update required", PostAction.WAIT),
+    REPLACED("Session replaced", PostAction.WAIT),
+    STREAM_ERROR("Stream error", PostAction.WAIT),
+    UNKNOWN("Status unavailable", PostAction.WAIT);
+
+    val canStartPairing get() = action == PostAction.LINK && this != PAIRING
+    val recoveryHelp get() = when (this) {
+        REPLACED -> "Another session took over. Check Linked devices on your phone, then close and reopen ClariStatus."
+        STREAM_ERROR -> "Check your network and reopen ClariStatus to reconnect."
+        RESUMING -> "Check your internet connection and wait for the saved session to reconnect."
+        OUTDATED -> "Check for a ClariStatus update before trying again."
+        RESTRICTED -> "Wait until WhatsApp lifts the restriction before trying again."
+        UNKNOWN -> "Check that this build includes WhatsApp support, then reopen ClariStatus."
+        else -> null
+    }
+    val canLogout get() = this == CONNECTED
+}
+
+internal fun homeConnection(phase: String): HomeConnection = when (phase) {
+    "connected" -> HomeConnection.CONNECTED
+    "logged-out", "not-started" -> HomeConnection.UNLINKED
+    "pair-code-pending" -> HomeConnection.PAIRING
+    "pair-code-expired" -> HomeConnection.EXPIRED
+    "pair-error", "pair-code-error" -> HomeConnection.RETRY
+    "error", "connect-failure" -> HomeConnection.FAILED
+    "starting", "disconnected" -> HomeConnection.RESUMING
+    "checking" -> HomeConnection.CHECKING
+    "temporary-ban" -> HomeConnection.RESTRICTED
+    "client-outdated" -> HomeConnection.OUTDATED
+    "stream-replaced" -> HomeConnection.REPLACED
+    "stream-error" -> HomeConnection.STREAM_ERROR
+    else -> HomeConnection.UNKNOWN
+}
+
+/**
+ * True when Settings is selected but the editor engine has not
+ * started successfully (still loading, or failed): the app-side
+ * Settings surface renders instead of the editor-gated HomeScreen,
+ * so the chip always opens something.
+ */
+internal fun settingsOpensWithoutEditor(tab: Int, editorSucceeded: Boolean): Boolean =
+    tab == 2 && !editorSucceeded
+
+/**
+ * Settings without the editor engine (Lucy finding, PR #70): the
+
+internal fun walkPhase(context: android.content.Context): String {
+    check(com.claristatus.app.BuildConfig.CONNECTION_WALK)
+    val file = java.io.File(context.filesDir, "connection-walk")
+    return if (file.exists()) file.readText().trim() else "not-started"
+}

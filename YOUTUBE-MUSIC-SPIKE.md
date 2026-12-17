@@ -5,10 +5,18 @@ Keep this branch on hold for Sophi, Friday and Bani. No release or test APK hand
 ## Evidence
 
 Source base 5a1fd35. Esei reference [e957dc9](https://github.com/banishwor/esei/tree/e957dc9da4fded0d7047c36a4352199a91b0d273).
-Anonymous WEB_REMIX song search, InnerTubeX MP4 with its returned headers,
-then NewPipe progressive AAC or Opus using Esei's PlayerClient headers and range sizes.
-No accounts, cookies from the user, WebView token provider or remote player configuration.
-Unlike full Esei this spike tries each resolver once per tap.
+Anonymous WEB_REMIX search and visitor bootstrap feed Esei's InnerTubeX
+client profiles, player configuration and player cache. Probe media bytes
+before accepting an Opus or AAC stream. Fall back to NewPipe. On expired
+media responses, renew the URL and restart the partial transfer once per
+container to avoid combining bytes from different streams.
+
+Android can use Esei's WebView provider with the Gradle properties
+`ESEI_GOOGLE_API_KEY` and `ESEI_REQUEST_KEY`. Both default to empty, so
+the provider is off in an unconfigured build. Use only approved public
+client parameters since BuildConfig values ship in the app. No user login.
+The desktop probe cannot test that provider. Compare Esei and ClariStatus
+on the same phone, network and cleared track before attributing the 403.
 
 Standalone JVM network probe with the Android resolver classes, Kotlin 2.3.21,
 coroutines 1.11.0 and the published NewPipe jar. The Android build replaces
@@ -20,7 +28,7 @@ does not exercise Android playback or native timeline rendering.
 | Beethoven Moonlight Sonata | 20 | NbEfWg8VBho | HTTP 403 | HTTP 403 |
 | Bach cello suite no 1 | 20 | WDe5PzVNSr8 | HTTP 403 | HTTP 403 |
 
-No playable file resulted. Both partials were removed. The reason for the
+Both Opus and AAC probes saw HTTP 403. No playable file resulted. Both partials were removed. The reason for the
 server refusal is unknown. The unit tests use injected streams for failure
 and cache behaviour and cannot establish successful downloads.
 

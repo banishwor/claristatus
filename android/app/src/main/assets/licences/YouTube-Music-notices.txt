@@ -2,9 +2,10 @@ YouTube Music integration spike
 
 Esei, GPL version 3
 https://github.com/banishwor/esei/tree/e957dc9da4fded0d7047c36a4352199a91b0d273
-PlayerClient.kt (package and visibility changed), adapted resolver setup,
+PlayerClient.kt (package and visibility changed), adapted StreamResolver,
+InnerTubeXResolver, visitor bootstrap, AndroidStreamHooks and potoken sources,
 Android NewPipe compatibility source and its build preparation. Changes
-for ClariStatus on 2026-12-16. The GPL text accompanies this notice.
+for ClariStatus on 2026-12-16 and 2026-12-17. The GPL text accompanies this notice.
 
 InnerTubeX v0.7.0, GPL version 3
 https://github.com/MetrolistGroup/innertubex

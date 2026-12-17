@@ -14,6 +14,12 @@ android {
         applicationId = "com.claristatus.app"
         minSdk = 29 // Android 10+: CapCraft's floor (cargo-ndk --platform 29). Drops API 26-28.
         targetSdk = 36
+        // Only public client parameters intended for embedding. No user or service secrets.
+        for (key in listOf("ESEI_GOOGLE_API_KEY", "ESEI_REQUEST_KEY")) {
+            val value = providers.gradleProperty(key).orElse("").get()
+            require(value.matches(Regex("[a-zA-Z0-9_-]*")))
+            buildConfigField("String", key, "\"$value\"")
+        }
         versionCode = 20
         versionName = "1.1.0"
 
@@ -77,6 +83,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {

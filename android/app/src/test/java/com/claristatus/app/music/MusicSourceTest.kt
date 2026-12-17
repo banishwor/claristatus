@@ -35,7 +35,7 @@ class MusicSourceTest {
             }) { _, _ -> }
         assertEquals("complete", request().readText())
         assertEquals(File(temp.root, "$id.m4a"), request())
-        assertEquals(listOf("InnerTubeX", "NewPipe"), routes)
+        assertEquals(listOf("Opus", "AAC"), routes)
     }
 
     @Test fun failedValidationDoesNotPublish() = runBlocking {
@@ -65,5 +65,48 @@ class MusicSourceTest {
     @Test fun rejectPathBeforeResolution() = runBlocking {
         val result = runCatching { fetchSong(temp.root, "../bad", { true }) { _, _ -> } }
         assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test fun refusalRestartsWithFreshBytesOnly() = runBlocking {
+        val routes = mutableListOf<String>()
+        val result = fetchSong(temp.root, id, { it.readText() == "new audio" },
+            resolve = { format, _ ->
+                routes += format
+                source.copy(url = "candidate-${routes.size}", ext = "webm")
+            },
+            download = { current, file, _ ->
+                if (current.url == "candidate-1") {
+                    file.writeText("old partial")
+                    throw Refusal(403)
+                }
+                assertFalse(file.exists())
+                file.writeText("new audio")
+            }) { _, _ -> }
+        assertEquals(listOf("Opus", "Opus"), routes)
+        assertEquals("webm", result.extension)
+        assertEquals("new audio", result.readText())
+    }
+
+    @Test fun repeatedRefusalStopsAfterOneRenewalPerFormat() = runBlocking {
+        val attempts = mutableListOf<String>()
+        val failure = runCatching {
+            fetchSong(temp.root, id, { false }, { format, _ -> attempts += format; source },
+                { _, file, _ -> file.writeText("truncated"); throw Refusal(410) }) { _, _ -> }
+        }.exceptionOrNull()
+        assertTrue(failure is MusicError)
+        assertEquals(listOf("Opus", "Opus", "AAC", "AAC"), attempts)
+        assertTrue(temp.root.listFiles()!!.isEmpty())
+    }
+
+    @Test fun permanentRestrictionsStopImmediately() = runBlocking {
+        var attempts = 0
+        val failure = runCatching {
+            fetchSong(temp.root, id, { false }, { _, _ ->
+                attempts++
+                throw RestrictedTrack("Private")
+            }) { _, _ -> }
+        }.exceptionOrNull()
+        assertTrue(failure is RestrictedTrack)
+        assertEquals(1, attempts)
     }
 }

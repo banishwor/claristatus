@@ -16,7 +16,9 @@ import org.json.JSONObject
 
 internal const val AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36"
 internal val client = OkHttpClient.Builder().callTimeout(35, TimeUnit.SECONDS).build()
-internal class MusicError(message: String) : IOException(message)
+internal open class MusicError(message: String) : IOException(message)
+internal class Refusal(val code: Int) : MusicError("Audio HTTP $code")
+internal class RestrictedTrack(message: String) : MusicError(message)
 internal data class Track(val id: String, val title: String, val artist: String)
 private val idPattern = Regex("[A-Za-z0-9_-]{11}")
 private const val version = "1.20250101.01.00"
@@ -55,7 +57,9 @@ internal fun searchSongs(query: String): List<Track> {
         .header("User-Agent", AGENT).post(body.toString().toRequestBody("application/json".toMediaType())).build()
     return client.newCall(request).execute().use {
         if (!it.isSuccessful) throw MusicError("Search HTTP ${it.code}")
-        parseTracks(JSONObject(it.body?.string().orEmpty()))
+        val root = JSONObject(it.body?.string().orEmpty())
+        Visitor.observe(root.optJSONObject("responseContext")?.optString("visitorData"))
+        parseTracks(root)
     }
 }
 
@@ -68,9 +72,7 @@ internal data class SongWindowMs(val duration: Long, val video: Long) {
 }
 
 internal suspend fun fetchSong(dir: File, id: String, validate: (File) -> Boolean,
-    resolve: suspend (String, String) -> Source = { route, video ->
-        if (route == "InnerTubeX") Tube.resolve(video) else Pipe.resolve(video)
-    },
+    resolve: suspend (String, String) -> Source = StreamResolver::resolveForDownload,
     download: suspend (Source, File, (Long, Long) -> Unit) -> Unit = ::transfer,
     progress: (Long, Long) -> Unit): File = downloads.withLock {
     require(idPattern.matches(id))
@@ -82,18 +84,31 @@ internal suspend fun fetchSong(dir: File, id: String, validate: (File) -> Boolea
     }
     val temp = File(dir, "$id.part")
     val failures = mutableListOf<String>()
-    for (route in listOf("InnerTubeX", "NewPipe")) {
+    for (route in listOf("Opus", "AAC")) {
         currentCoroutineContext().ensureActive()
         try {
             progress(0, 0)
-            val source = resolve(route, id)
-            download(source, temp, progress)
+            // Esei Downloader.fetch renews once on a refused range. Restart in a
+            // fresh file instead of splicing potentially different audio renditions.
+            var source = resolve(route, id)
+            try {
+                download(source, temp, progress)
+            } catch (refused: Refusal) {
+                currentCoroutineContext().ensureActive()
+                InnerTubeXResolver.onRefused(source.url)
+                if (temp.exists() && !temp.delete()) throw MusicError("Cannot reset partial audio")
+                progress(0, 0)
+                source = resolve(route, id)
+                download(source, temp, progress)
+            }
             currentCoroutineContext().ensureActive()
             if (!validate(temp)) throw MusicError("Unreadable audio")
             val file = File(dir, "$id.${source.ext}")
             if (!temp.renameTo(file)) throw MusicError("Could not save audio")
             return@withLock file
         } catch (e: CancellationException) {
+            throw e
+        } catch (e: RestrictedTrack) {
             throw e
         } catch (e: LinkageError) {
             failures += "$route ${e.safeReason()}"
@@ -137,6 +152,7 @@ private suspend fun transfer(source: Source, temp: File, progress: (Long, Long) 
                         total = body.contentLength()
                         total
                     }
+                    403, 404, 410 -> throw Refusal(response.code)
                     else -> throw MusicError("Audio HTTP ${response.code}")
                 }
                 if (total !in 1..limit) throw MusicError("Unknown length or larger than 96 MB")

@@ -59,6 +59,7 @@ internal fun MusicDialog(lengthUs: Long, close: () -> Unit, use: (Uri, Long, Str
                     if (results.isEmpty()) error = "No songs found. Try another title."
                 } else {
                     ready = withContext(Dispatchers.IO) {
+                        AndroidMusic.install(context.applicationContext)
                         var ms = 0L
                         val file = fetchSong(File(context.cacheDir, "youtube-music"), track.id,
                             { ms = duration(it); ms >= 1000 }) { bytes, total ->
@@ -68,7 +69,14 @@ internal fun MusicDialog(lengthUs: Long, close: () -> Unit, use: (Uri, Long, Str
                     }
                 }
             } catch (cancel: CancellationException) { throw cancel }
-            catch (e: Exception) { error = "Couldn’t load music. " + e.safeReason() }
+            catch (e: LinkageError) { error = "Music service unavailable on this device. Choose a phone file." }
+            catch (e: Exception) {
+                error = when {
+                    e is RestrictedTrack -> e.safeReason()
+                    "HTTP 403" in e.safeReason() -> "YouTube refused the audio download (HTTP 403). Try another song or choose a phone file."
+                    else -> "Couldn’t load music. " + e.safeReason()
+                }
+            }
             finally { busy = null }
         }
     }

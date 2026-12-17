@@ -212,6 +212,7 @@ private fun QuickPrepare(pick: QuickPick, edit: QuickEdit, fhd: Boolean, deliver
     var progress by remember { mutableFloatStateOf(0f) }
     var retryPart by remember { mutableStateOf<Int?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
+    var missingMusic by remember { mutableStateOf(false) }
     val failed = failure != null
     var attempt by remember { mutableIntStateOf(0) }
     var parts by remember { mutableStateOf<List<PreparedStatus>?>(null) }
@@ -219,6 +220,7 @@ private fun QuickPrepare(pick: QuickPick, edit: QuickEdit, fhd: Boolean, deliver
         progress = 0f
         retryPart = null
         failure = null
+        missingMusic = false
         var files: List<PreparedStatus>? = null
         try {
             pick.timeline.use(edit) { session ->
@@ -232,7 +234,7 @@ private fun QuickPrepare(pick: QuickPick, edit: QuickEdit, fhd: Boolean, deliver
         } catch (_: TimeoutCancellationException) { failure = "Conversion timed out. Please retry." }
         catch (over: BitrateCeilingExceeded) { failure = over.quickMessage() }
         catch (cancel: CancellationException) { throw cancel }
-        catch (_: SecurityException) { failure = "Video access lost. Choose the video again." }
+        catch (_: SecurityException) { failure = "Media access lost. Choose the file again." }
         catch (_: java.io.FileNotFoundException) { failure = "A source file is unavailable. Check the video and music." }
         catch (e: Exception) {
             val full = generateSequence<Throwable>(e) { it.cause }.take(8).any {
@@ -243,6 +245,19 @@ private fun QuickPrepare(pick: QuickPick, edit: QuickEdit, fhd: Boolean, deliver
                 else "Check your video and free space, then retry."
         }
         finally { files?.forEach { it.file.delete() } }
+        // Probe only on failure, so successful edits never reopen a provider.
+        if (failure != null && edit.music != null) {
+            missingMusic = withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver.openAssetFileDescriptor(android.net.Uri.parse(edit.music), "r")
+                        ?.use { false } ?: true
+                } catch (_: java.io.IOException) { true }
+                catch (_: SecurityException) { true }
+                catch (cancel: CancellationException) { throw cancel }
+                catch (_: Exception) { false }
+            }
+            if (missingMusic) failure = "Can’t access this song. Retry or remove the music."
+        }
     }
     DisposableEffect(Unit) { onDispose { parts?.forEach { it.file.delete() } } }
     val ready = parts
@@ -254,6 +269,16 @@ private fun QuickPrepare(pick: QuickPick, edit: QuickEdit, fhd: Boolean, deliver
             Text("$failure Your edits are still here. Nothing was posted.",
                 Modifier.padding(vertical = 16.dp), color = Color(0xff536261))
             PrimaryAction("Retry") { attempt++ }
+            if (missingMusic) {
+                TextButton(onClick = {
+                    if (pick.active && pick.edit == edit) {
+                        pick.edit = edit.copy(music = null, musicOffsetUs = 0, musicTitle = null, selection = null)
+                        close()
+                    }
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text("Remove music", color = Color(0xff007b51))
+                }
+            }
         } else {
             Text(retryPart?.let { "Retrying part ${it + 1} at a lower bitrate" } ?: "${(progress * 100).toInt()}%")
             LinearProgressIndicator(progress = { progress }, color = Color(0xff00b86b), trackColor = Color(0xffdfe6e4),

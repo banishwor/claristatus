@@ -10,7 +10,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -755,10 +754,9 @@ fun UpdateSettingsRow() {
     var apkUrl by remember { mutableStateOf<String?>(null) }
     var generation by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
-    val dark = false
-    val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
+    val ink = Color(0xFF161823)
     val muted = Color(0xff606970)
-    val hairline = if (dark) Color(0xFF2A2A2E) else Color(0xFFECECEE)
+    val hairline = Color(0xFFECECEE)
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 60.dp)

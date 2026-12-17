@@ -72,7 +72,7 @@ fun exportKbps(vm: EditorViewModel, width: Int, height: Int): Int =
     vm.exportMbps?.let { it * 1000 } ?: suggestedBitrateKbps(width.toUInt(), height.toUInt(), vm.exportFps.toUInt()).toInt()
 
 /**
- * The export settings, dropped down from the top over the dimmed editor: Video or GIF, then the
+ * The scrollable export sheet offers Video, GIF or Photo, followed by the
  * resolution, frame rate and bitrate on stepped sliders, and the size the file will come to.
  */
 @Composable

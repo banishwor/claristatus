@@ -1312,7 +1312,7 @@ private fun Page(title: String, onBack: () -> Unit, content: @Composable () -> U
     Column(Modifier.fillMaxSize().background(Home.Background).statusBarsPadding().navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(50.dp), contentAlignment = Alignment.Center) {
             Text(title,style=ink(17f,FontWeight.SemiBold),maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(horizontal=52.dp))
-            Box(Modifier.align(Alignment.CenterStart).padding(start = 4.dp).size(44.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+            Box(Modifier.align(Alignment.CenterStart).padding(start = 4.dp).size(48.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
                 Glyph(LucideIcons.ChevronLeft, Home.Ink, size = 24.dp, description = "Back")
             }
         }
@@ -1414,7 +1414,7 @@ private fun LicencesScreen(onBack: () -> Unit) {
                     Box { if (query.isEmpty()) Text("Search licences",style=ink(15f,color=Home.Muted)); input() }
                 })
             val matches = files.filter { it.first.contains(query.trim(),true) || it.second.contains(query.trim(),true) }
-            Column(Modifier.fillMaxWidth().weight(1f).imePadding().verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().fillMaxHeight().imePadding().verticalScroll(rememberScrollState())) {
                 if (matches.isEmpty()) Text("No matching licences",style=ink(15f),modifier=Modifier.padding(20.dp))
                 matches.forEach { (name,title) -> SettingRow(title,null) { open=name } }
             }

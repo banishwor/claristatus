@@ -12,7 +12,6 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,7 +23,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -52,15 +50,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Home to Bani's target design (14 Dec 2026, team vote 3/3): one
- * surface — light gradient at the top only with ClariStatus branding
- * and a small WhatsApp status top-right, Edit before you post cards,
- * conversions inside Recent projects, Tools grey boxes, big gradient
- * Quick Post pinned above the tab bar, tabs Home/Projects/Settings
- * with every setting inside the Settings tab. The library cannot
- * import the app, so HomeScreen exposes slots and this file supplies
- * them; no overlay is stacked on top (that was r14's failure).
- * Encode specs and the editor export handoff are untouched.
+ * ClariStatus supplies the dashboard through CapCraft home slots. The editor
+ * and its projects remain owned by CapCraft.
  */
 @Composable
 fun CapCraftHome(
@@ -187,6 +178,7 @@ fun CapCraftHome(
                     HomeShell(header, quickPost, modifier) {
                         Text(
                             "The editor could not start. Quick Post still works.",
+                            color = Color(0xff161823),
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -230,12 +222,11 @@ private fun EditorIndependentSettings(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onHome)
-    val dark = false
-    val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
-    val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF616970)
+    val ink = Color(0xFF161823)
+    val muted = Color(0xFF616970)
     Column(
         modifier.fillMaxSize()
-            .background(if (dark) Color.Black else Color.White)
+            .background(Color.White)
             .statusBarsPadding().navigationBarsPadding()
     ) {
         Row(
@@ -341,9 +332,6 @@ private object EngineReady {
 }
 
 private val AccentCyan = Color(0xFF00CAE0)
-private val HeroGradient = Brush.linearGradient(
-    listOf(Color(0xFF27B9D9), Color(0xFF5C9CF0), Color(0xFF8B7CF2))
-)
 
 /** Shell shown before the engine is ready (or if it fails): branding,
  * status and Quick Post compose immediately, body catches up. */
@@ -447,11 +435,7 @@ private fun WhatsAppStatus(phase: String, labelSp: Float = 13f, onClick: () -> U
 }
 
 /**
- * Big gradient Quick Post, pinned above the tab bar on Home only
- * (daily driver; scroll-end would bury it). Single-line label;
- * the font-scale 1.3 screenshot is the proof it does not clip.
- * Disconnected: amber "Link WhatsApp first" subtitle, tap lands on
- * Settings instead of the picker; editing stays fully usable.
+ * Quick Post fallback during engine startup and after a startup error.
  */
 @Composable
 private fun QuickPostButton(
@@ -462,7 +446,7 @@ private fun QuickPostButton(
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
             .heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
-            .background(HeroGradient)
+            .background(Color(0xff212227))
             .clickable(enabled = !isLoadingMetadata, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
@@ -554,10 +538,9 @@ private fun AccountSettingsRows(phase: String, onLink: () -> Unit) {
 /** One Settings row matching CapCraft's SettingRow (60dp, hairline). */
 @Composable
 private fun SettingsRowNative(label: String, value: String?, onClick: (() -> Unit)?) {
-    val dark = false
-    val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
-    val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF616970)
-    val hairline = if (dark) Color(0xFF2A2A2E) else Color(0xFFECECEE)
+    val ink = Color(0xFF161823)
+    val muted = Color(0xFF616970)
+    val hairline = Color(0xFFECECEE)
     Column(
         Modifier.fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
@@ -583,9 +566,8 @@ private fun AboutClariStatus() {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "?"
     }
-    val dark = false
-    val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
-    val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF616970)
+    val ink = Color(0xFF161823)
+    val muted = Color(0xFF616970)
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally

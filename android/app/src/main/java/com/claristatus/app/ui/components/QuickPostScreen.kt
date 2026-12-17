@@ -42,6 +42,8 @@ internal data class ClassicFraming(
 )
 
 internal class Playback {
+    var songDialog by mutableStateOf(false)
+    var frame: Bitmap? = null
     var at by mutableLongStateOf(0L)
     var playing by mutableStateOf(false)
     var muted by mutableStateOf(false)

@@ -33,6 +33,9 @@ internal data class QuickEdit(
     val filter: QuickFilter = QuickFilter.NONE,
     val intensity: Float = 1f,
     val music: String? = null,
+    val musicOffsetUs: Long = 0,
+    val musicTitle: String? = null,
+    val selection: com.claristatus.app.music.Selection? = null,
     val musicVolume: Float = .4f,
     val videoVolume: Float = 1f,
     val crop: Boolean = false

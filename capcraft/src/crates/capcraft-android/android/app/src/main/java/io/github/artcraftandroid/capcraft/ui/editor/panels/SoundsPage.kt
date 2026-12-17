@@ -239,6 +239,21 @@ fun SoundsPage(vm: EditorViewModel) {
             playing = s.uri
         }.onFailure { playing = null }
     }
+    val picker = io.github.artcraftandroid.capcraft.ui.editor.LocalMusicPicker.current
+    var insertion by remember(vm) { mutableStateOf<Pair<Long, Long>?>(null) }
+    val window = insertion
+    if (picker != null && window != null) {
+        val timeline = vm.timeline ?: return
+        val scene = io.github.artcraftandroid.capcraft.ui.editor.SongScene(
+            timeline.width.toFloat() / timeline.height.toFloat().coerceAtLeast(1f),
+            { vm.scrub(window.first + it) }, { vm.lastFrame })
+        picker(window.second, scene, { vm.scrub(window.first); insertion = null }) { uri, offset, art ->
+            vm.scrub(window.first)
+            insertion = null
+            vm.insertMusic(uri, window.first, offset, window.second, art)
+            vm.panel = null
+        }
+    }
     fun use(s: Sound) {
         runCatching { player.reset() }
         ready = false
@@ -310,6 +325,19 @@ fun SoundsPage(vm: EditorViewModel) {
                                 device = true
                                 if (!allowed) ask.launch(audioPermission())
                             }
+                        }
+                        if (picker != null && vm.replacingSound == null) {
+                            Text("Pick music from YouTube", style = Type.Body.copy(color = Palette.Accent),
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    player.reset()
+                                    playing = null
+                                    ready = false
+                                    vm.stop()
+                                    val end = vm.timeline?.durationUs ?: 0L
+                                    val start = vm.playhead.takeIf { end - it >= 100_000 } ?: 0L
+                                    if (end >= 100_000) insertion = start to (end - start)
+                                    else vm.message = "Add a video before adding music"
+                                }.padding(vertical = 16.dp))
                         }
                         Spacer(Modifier.height(18.dp))
                         if (!device) {

@@ -14,6 +14,12 @@ android {
         applicationId = "com.claristatus.app"
         minSdk = 29 // Android 10+: CapCraft's floor (cargo-ndk --platform 29). Drops API 26-28.
         targetSdk = 36
+        // Only public client parameters intended for embedding. No user or service secrets.
+        for (key in listOf("ESEI_GOOGLE_API_KEY", "ESEI_REQUEST_KEY")) {
+            val value = providers.gradleProperty(key).orElse("").get()
+            require(value.matches(Regex("[a-zA-Z0-9_-]*")))
+            buildConfigField("String", key, "\"$value\"")
+        }
         versionCode = 20
         versionName = "1.1.0"
 
@@ -77,6 +83,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {
@@ -84,7 +91,44 @@ android {
     }
 }
 
+// Esei e957dc9 · GPL-3.0 · one Android-compatible NewPipe Utils definition.
+val newPipeExtractorRaw: Configuration by configurations.creating {
+    isTransitive = false
+    isCanBeConsumed = false
+}
 dependencies {
+    newPipeExtractorRaw("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
+}
+val newPipeExtractorStripped = tasks.register<org.gradle.api.tasks.bundling.Jar>(
+    "stripNewPipeExtractorUtils"
+) {
+    archiveFileName.set("NewPipeExtractor-v0.26.3-noutils.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("stripped-libs"))
+    from(provider { newPipeExtractorRaw.map { zipTree(it) } }) {
+        // The class itself, plus any nested or synthetic siblings the upstream
+        // compiler emitted alongside it, so nothing from the jar's Utils survives.
+        exclude("org/schabi/newpipe/extractor/utils/Utils.class")
+        exclude("org/schabi/newpipe/extractor/utils/Utils\$*.class")
+    }
+}
+
+dependencies {
+    implementation("io.ktor:ktor-client-core:3.5.2")
+    implementation("io.ktor:ktor-client-okhttp:3.5.2")
+    implementation("io.ktor:ktor-client-content-negotiation:3.5.2")
+    implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation("io.ktor:ktor-client-websockets:3.5.2")
+    implementation("com.github.MetrolistGroup.innertubex:innertubex-android:v0.7.0")
+    implementation(files(newPipeExtractorStripped))
+    implementation("com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996")
+    implementation("org.jsoup:jsoup:1.22.2")
+    implementation("com.google.code.findbugs:jsr305:3.0.2")
+    implementation("com.google.protobuf:protobuf-javalite:4.35.0")
+    implementation("org.mozilla:rhino:1.8.1")
+    implementation("org.mozilla:rhino-engine:1.8.1")
+    implementation("io.github.dokar3:quickjs-kt-android:1.0.14")
+
     // CapCraft video editor (AGPL-3.0-or-later, imported library module).
     implementation(project(":capcraft"))
 

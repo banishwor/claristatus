@@ -442,6 +442,13 @@ walk_quick_edit() {
     if [ "$tool" = "Speed" ]; then tap_text "2×" || log "MISS double speed"; fi
     sleep 2
     shot "${prefix}_$tool"; dumpwin "${prefix}_$tool"
+    if [ "$tool" = "Music" ]; then
+      tap_text "YouTube" || { log "Missing YouTube option"; exit 1; }
+      sleep 1
+      shot "${prefix}_youtube"; dumpwin "${prefix}_youtube"
+      grep -q "Song or artist" "emulator_dumps/${prefix}_youtube.xml" || exit 1
+      back
+    fi
   done
   back
   # Require a rendered frame of the edited snapshot, not just an enabled button.

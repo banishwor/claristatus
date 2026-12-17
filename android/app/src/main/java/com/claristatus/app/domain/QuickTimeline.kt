@@ -2,6 +2,8 @@ package com.claristatus.app.domain
 
 import android.content.Context
 import android.net.Uri
+import io.github.artcraftandroid.capcraft.ui.editor.addMusicWindow
+import io.github.artcraftandroid.capcraft.ui.editor.addSongArt
 import com.claristatus.app.data.model.VideoMetadata
 import io.github.artcraftandroid.capcraft.CapCraftEngine
 import io.github.artcraftandroid.capcraft.core.*
@@ -50,12 +52,14 @@ internal class QuickTimeline(private val context: Context, private val uri: Uri,
                 check(folder.isDirectory || folder.mkdirs())
                 val video = local(uri, "source.mp4")
                 if (song != edit.music) {
-                    val old = File(folder, "music.m4a")
-                    check(!old.exists() || old.delete())
+                    for (name in listOf("music.m4a", "music.webm")) {
+                        val old = File(folder, name)
+                        check(!old.exists() || old.delete())
+                    }
                     song = null
                 }
                 val sound = edit.music?.let { selected ->
-                    local(Uri.parse(selected), "music.m4a").also { song = selected }
+                    local(Uri.parse(selected), if (selected.endsWith(".webm")) "music.webm" else "music.m4a").also { song = selected }
                 }
                 ensureActive()
                 val session = MobileSession.open(folder.path)
@@ -116,10 +120,12 @@ internal class QuickTimeline(private val context: Context, private val uri: Uri,
             }
         }
         sound?.let {
-            val added = addAudio(importSound(it).id, 0L)
+            val added = if (e.musicTitle == null) addAudio(importSound(it).id, 0L)
+                else addMusicWindow(it, 0L, e.musicOffsetUs, length)
             val music = added.rows.flatMap { row -> row.clips }.single { c -> c.id == added.createdId }
             if (music.durationUs > length) trim(music.id, false, length - music.durationUs)
             patch(music.id) { put("volume", e.musicVolume.toDouble()) }
+            e.selection?.png?.let { art -> addSongArt(art.absolutePath, 0L, minOf(length, music.durationUs)) }
         }
         check(abs(view().durationUs - length) <= 33_334L)
     }

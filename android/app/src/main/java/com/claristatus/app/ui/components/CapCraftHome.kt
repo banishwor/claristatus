@@ -155,6 +155,7 @@ fun CapCraftHome(
                             header = header,
                             conversionTiles = { q -> ConversionTiles(q) },
                             conversionNames = rememberConversionNames(),
+                            hasConversions = rememberConversionNames().isNotEmpty(),
                             dashboard = { video, photo, tools ->
                                 Dashboard(isLoadingMetadata, needsLink, {
                                     if (needsLink) tab = 2 else onQuickConvert()

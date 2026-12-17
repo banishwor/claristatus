@@ -167,10 +167,10 @@ class MainActivity : ComponentActivity() {
                 val photoPickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.PickVisualMedia()
                 ) { uri ->
-                    val tool = requestedTool
-                    requestedTool = null
                     if (uri != null) {
-                        viewModel.onVideoPicked(uri, tool)
+                        viewModel.onVideoPicked(uri, requestedTool)
+                    } else {
+                        requestedTool = null
                     }
                 }
 
@@ -250,16 +250,19 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                LaunchedEffect(quickPick) { if (quickPick != null) requestedTool = null }
                 val pickError = durationError ?: metadataError
                 if (pickError != null) {
                     val dismiss = {
+                        requestedTool = null
                         viewModel.dismissDurationError()
                         viewModel.dismissMetadataError()
                     }
                     QuickSheet(if (durationError != null) "Video too long" else "Can’t open video", dismiss) {
                         Text(pickError,modifier=Modifier.padding(vertical=16.dp))
                         PrimaryAction("Choose another video") {
-                            dismiss()
+                            viewModel.dismissDurationError()
+                            viewModel.dismissMetadataError()
                             photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                         }
                         TextButton(onClick=dismiss,modifier=Modifier.align(Alignment.CenterHorizontally)) {

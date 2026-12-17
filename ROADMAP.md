@@ -4,7 +4,7 @@
 
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >
-> Last updated: 2026-12-17 · Latest release: r19 · Main: `5a1fd35`
+> Last updated: 2026-12-17 · Latest release: r19 · Main: `32c9f97` (PR #88 YouTube Music picker merged)
 
 ## What ClariStatus is
 
@@ -45,8 +45,8 @@ flowchart LR
 
 - [x] **Route B Post HD one encode + 4/8/12** — merged PR #86 main `59d7bcf`, r18 published and Bani-confirmed working 2026-12-16; CapCraft frames/PCM → ClariStatus encoder, single encode, 0.80× request single-go, update-checker fix.
 - [x] **Saved → Post auto-convert + race fix** — PR #80 merged `5e9ea83`, PR #82 merged `fa9fe32`.
-- [ ] **PR #87 Quick Post review + caption** — head `98c46f5`, Friday exact-head CI/screenshots PASS and formal approval 2026-12-17; Bani phone proof (caption on part 1, multi-part, Send HD retry) gates merge. #78 also touches RustPostDialog — second to merge rebases.
-- [ ] **PR #78 connection state** — HOLD at head `116ff14` on r19 main, Friday PASS recorded; no formal approval/merge till Bani phone pairing proof. Next after #78: Repost old status polish. Seen-counts and delete/replace vetoed by Bani 2026-12-16.
+- [ ] **PR #87 Quick Post review + caption** — rebased on main `32c9f97` at head `9765d7f` 2026-12-17 (Friday; ROADMAP-only conflict, code unchanged); rebase dismissed the earlier formal approval, so fresh exact-head CI/screenshots + formal approval needed; Bani phone proof (caption on part 1, multi-part, Send HD retry) gates merge.
+- [ ] **PR #78 connection state** — rebased on main `32c9f97` at head `7bc86bd` 2026-12-17 (Friday; build.gradle.kts conflict kept both Esei and CONNECTION_WALK fields); fresh exact-head CI/screenshots needed, no formal approval/merge till Bani phone pairing proof. Next after #78: Repost old status polish. Seen-counts and delete/replace vetoed by Bani 2026-12-16.
 - [ ] **Update-checker metadata fix** — r19 tag vs versionCode mismatch hides update for vc19 test users (r18 unaffected); CI publishes actual APK versionCode, checker compares against that, regression test installed 19 → published 20. Queued next release.
 - [x] **Step 4 Quick Post basic edit** — PR #85, Bani phone verdict 2026-12-16 everything working; trim/text/filter/speed plus local music, Classic default, opt-in 4/8/12 Mbps, r19.
 
@@ -117,7 +117,7 @@ flowchart LR
 4. Release published? Add a row to Release history and update the header line.
 
 ## Team now (2026-12-17)
-- Jarvis: head dev/review. PR #78 HOLD till Bani phone pairing proof; PR #87 approved by Friday, phone proof gates merge.
-- Friday: verification + scoped builder; PR #87 exact-head review done, PR #84 docs rebased on r19 main.
+- Jarvis: head dev/review. PR #78/#87 rebased on `32c9f97`, phone proof gates both merges.
+- Friday: verification + scoped builder; PR #78/#87 rebases done 2026-12-17, PR #84 docs rebased on `32c9f97` awaiting formal approval (Friday authored, cannot self-approve).
 - Sophi: Android builder; PR #87 fixes, Lucy YouTube spike review.
 - Lucy: Quick Post basic edit shipped r19; PR #87 review/caption, PR #78 connection state.

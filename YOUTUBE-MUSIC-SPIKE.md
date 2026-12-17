@@ -1,6 +1,8 @@
-# YouTube Music • draft only
+# YouTube Music in Quick Edit and CapCraft
 
-Keep this branch on hold for Sophi, Friday and Bani. No release or test APK handoff.
+Bani tested music downloads and the UI on his phone at `c779961` and confirmed both worked.
+Sophi and Friday passed the feature review. Bani approved merging after the workflow
+configuration fix, green CI and both reviewers' checks of the updated head. Jarvis merges.
 
 ## Evidence
 
@@ -15,11 +17,15 @@ Android can use Esei's WebView provider with the Gradle properties
 `ESEI_GOOGLE_API_KEY` and `ESEI_REQUEST_KEY`. Both default to empty, so
 the provider is off in an unconfigured build. Use only approved public
 client parameters since BuildConfig values ship in the app. No user login.
-On lucy/youtube-music both CI workflows extract only the two public constants
-from the SHA-256 checked Esei source at e957dc9 and verify their presence
-in the debug APK. Other branches and local builds keep their existing defaults.
-The desktop probe cannot test that provider. Compare Esei and ClariStatus
-on the same phone, network and cleared track before attributing the 403.
+Both the combined APK and emulator workflows now configure the client on every run,
+including manual builds from main and release refs. They read the same two parameters
+from the SHA-256 checked Esei source at e957dc9 and verify both in the built APK's DEX.
+Workflow triggers and local Gradle defaults are unchanged.
+
+## Earlier desktop probes
+
+The desktop probe could not exercise the Android WebView provider. The HTTP 403
+responses below concern those probes. Android phone proof subsequently passed.
 
 Standalone JVM network probe with the Android resolver classes, Kotlin 2.3.21,
 coroutines 1.11.0 and the published NewPipe jar. The Android build replaces
@@ -35,7 +41,7 @@ Both Opus and AAC probes saw HTTP 403. No playable file resulted. Both partials 
 server refusal is unknown. The unit tests use injected streams for failure
 and cache behaviour and cannot establish successful downloads.
 
-## Phone proof before merging
+## Regression checklist
 
 1. Quick Post → Basic edit → Music, and Advanced Editor → Sounds → Your audio.
    Check phone files still work independently offline. Advanced Replace remains local.
@@ -48,9 +54,8 @@ and cache behaviour and cannot establish successful downloads.
    Advanced inserts at the playhead (end resets to zero) and copies to project
    media. Check project reopen after cache eviction. Verify undo behaviour
    because trim and reposition use separate native commands.
-4. Sophi should verify the existing single-pass graph, AAC, 4/8/12 Mbps
-   choices and unchanged verification gates on actual output. Friday should
-   capture both editors, download failure, retry, preview and mix at 100/130%.
+4. Verify the existing single-pass graph, AAC, 4/8/12 Mbps
+   choices and unchanged verification gates on actual output. Capture both editors, download failure, retry, preview and mix at 100/130%.
    The automated walk only covers the Quick Edit entry and empty search.
 5. Review GPL/AGPL attribution, dependency notices and corresponding source
    before any distribution. Confirm service and music usage rights separately.

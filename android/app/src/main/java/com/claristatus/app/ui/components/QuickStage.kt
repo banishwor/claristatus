@@ -75,7 +75,7 @@ internal fun Transport(player: Playback, duration: Long, dark: Boolean, full: Bo
 internal fun QuickStage(pick: QuickPick, player: Playback, framing: ClassicFraming, poster: Bitmap?,
                         format: String, guides: Boolean, framingClick: (() -> Unit)?) {
     val dark = pick.editing
-    val edit = pick.edit
+    val edit = if (player.songDialog) pick.edit.copy(selection = null) else pick.edit
     val direct = dark || edit.changed
     var image by remember { mutableStateOf<Bitmap?>(null) }
     var rendered by remember { mutableStateOf<QuickEdit?>(null) }
@@ -121,6 +121,7 @@ internal fun QuickStage(pick: QuickPick, player: Playback, framing: ClassicFrami
                         image = withContext(Threads.preview) {
                             session.frame(last, 360u, 600u, if (running) Motion.PLAYING else Motion.STILL).toBitmap()
                         } ?: error("No frame")
+                        player.frame = image
                         rendered = edit
                     }
                     delay(if (running) 16 else 50)

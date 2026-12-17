@@ -19,7 +19,7 @@ internal val client = OkHttpClient.Builder().callTimeout(35, TimeUnit.SECONDS).b
 internal open class MusicError(message: String) : IOException(message)
 internal class Refusal(val code: Int) : MusicError("Audio HTTP $code")
 internal class RestrictedTrack(message: String) : MusicError(message)
-internal data class Track(val id: String, val title: String, val artist: String)
+internal data class Track(val id: String, val title: String, val artist: String, val art: String = "")
 private val idPattern = Regex("[A-Za-z0-9_-]{11}")
 private const val version = "1.20250101.01.00"
 private const val limit = 96L * 1024 * 1024
@@ -40,7 +40,9 @@ internal fun parseTracks(root: JSONObject): List<Track> {
                 fun column(n: Int) = row.optJSONArray("flexColumns")?.optJSONObject(n)
                     ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")?.optJSONObject("text")
                     ?.optJSONArray("runs")?.optJSONObject(0)?.optString("text").orEmpty()
-                if (idPattern.matches(id) && column(0).isNotBlank()) tracks += Track(id, column(0), column(1))
+                if (idPattern.matches(id) && column(0).isNotBlank()) tracks += Track(id, column(0), column(1),
+                    row.optJSONObject("thumbnail")?.optJSONObject("musicThumbnailRenderer")?.optJSONObject("thumbnail")
+                        ?.optJSONArray("thumbnails")?.let { it.optJSONObject(it.length()-1)?.optString("url") }.orEmpty())
             }
         }
     }

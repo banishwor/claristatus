@@ -30,16 +30,16 @@ private fun duration(file: File): Long {
     } catch (_: Exception) { 0L } finally { reader.release() }
 }
 
-private data class Ready(val track: Track, val file: File, val ms: Long)
-private fun time(ms: Long) = "%d:%02d.%01d".format(ms / 60000, ms / 1000 % 60, ms / 100 % 10)
+internal data class Ready(val track: Track, val file: File, val ms: Long)
+internal fun time(ms: Long) = "%d:%02d.%01d".format(ms / 60000, ms / 1000 % 60, ms / 100 % 10)
 
 @Composable
-internal fun MusicDialog(lengthUs: Long, close: () -> Unit, use: (Uri, Long, String) -> Unit) {
+internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcraft.ui.editor.SongScene, close: () -> Unit, initial: Selection? = null, use: (Uri, Selection) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf(emptyList<Track>()) }
-    var ready by remember { mutableStateOf<Ready?>(null) }
+    var ready by remember { mutableStateOf(initial?.song) }
     var busy by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf<Track?>(null) }
@@ -80,19 +80,18 @@ internal fun MusicDialog(lengthUs: Long, close: () -> Unit, use: (Uri, Long, Str
             finally { busy = null }
         }
     }
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         MaterialTheme(colorScheme = darkColorScheme(primary = androidx.compose.ui.graphics.Color(0xff00d8ed))) {
             Surface(Modifier.fillMaxSize()) {
-                Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp),
+                val song = ready
+                if (song != null) {
+                    SongStudio(song, lengthUs, scene, initial?.takeIf { it.song == song }, close, { ready = null }, use)
+                } else Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row {
                         Text("YouTube Music", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         TextButton(onClick = close) { Text(if (busy == null) "Close" else "Cancel") }
                     }
-                    val song = ready
-                    if (song != null) {
-                        SongWindow(song, lengthUs, { ready = null }, use)
-                    } else {
                         OutlinedTextField(query, { query = it; error = null; results = emptyList() },
                             Modifier.fillMaxWidth(), enabled = busy == null, singleLine = true,
                             label = { Text("Song or artist") }, trailingIcon = {
@@ -117,73 +116,17 @@ internal fun MusicDialog(lengthUs: Long, close: () -> Unit, use: (Uri, Long, Str
                             items(results, key = { it.id }) { track ->
                                 TextButton(onClick = { request(track) }, enabled = busy == null,
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(track.title)
+                                    SongThumb(track)
+                                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                        Text(track.title, color = androidx.compose.ui.graphics.Color.White, maxLines = 2)
                                         Text(track.artist, color = MaterialTheme.colorScheme.onSurface)
                                     }
                                     Text("↓")
                                 }
                             }
                         }
-                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SongWindow(song: Ready, lengthUs: Long, back: () -> Unit, use: (Uri, Long, String) -> Unit) {
-    val context = LocalContext.current
-    val window = SongWindowMs(song.ms, lengthUs / 1000)
-    val max = window.lastStart
-    var start by remember(song, lengthUs) { mutableLongStateOf(0) }
-    val length = window.length(start)
-    var playing by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
-    val uri = Uri.fromFile(song.file)
-    val player = remember(song) { ExoPlayer.Builder(context).build() }
-    DisposableEffect(player) {
-        player.addListener(object : Player.Listener {
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { playing = playWhenReady }
-            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED) player.pause() }
-            override fun onPlayerError(failure: PlaybackException) { error = true; player.pause() }
-        })
-        onDispose { player.release() }
-    }
-    LifecycleResumeEffect(player) { onPauseOrDispose { player.pause() } }
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(song.track.title, style = MaterialTheme.typography.titleLarge)
-        Text(song.track.artist)
-        Text("Start ${time(start)}   ·   End ${time(start + length)}")
-        if (max > 0) {
-            Slider(value = start.toFloat(), valueRange = 0f..max.toFloat(), onValueChange = {
-                player.pause()
-                start = it.toLong().coerceIn(0, max)
-            })
-            Row {
-                for (step in listOf(-100L, 100L)) {
-                    OutlinedButton(onClick = { player.pause(); start = (start + step).coerceIn(0, max) },
-                        modifier = Modifier.weight(1f)) { Text(if (step < 0) "−0.1 s" else "+0.1 s") }
-                }
-            }
-        }
-        if (length < window.video) Text("Music ends before the video. It won’t loop.")
-        if (error) Text("Preview failed. Try again or choose another song.")
-        OutlinedButton(onClick = {
-            if (playing) player.pause() else {
-                error = false
-                player.setMediaItem(MediaItem.Builder().setUri(uri).setClippingConfiguration(
-                    MediaItem.ClippingConfiguration.Builder().setStartPositionMs(start)
-                        .setEndPositionMs(start + length).build()).build())
-                player.prepare()
-                player.play()
-            }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (playing) "Pause" else "Preview selection") }
-        Button(onClick = {
-            player.pause()
-            if (song.file.exists()) use(uri, start * 1000, song.track.title) else error = true
-        }, enabled = length >= 100, modifier = Modifier.fillMaxWidth()) { Text("Use music") }
-        TextButton(onClick = back) { Text("Choose another song") }
     }
 }

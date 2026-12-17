@@ -13,6 +13,13 @@ class MusicSourceTest {
     private val id = "0123456789a"
     private val source = Source("unused", emptyMap(), "m4a")
 
+    @Test fun waveformMovesByOneWindowAndClampsBothEdges() {
+        assertEquals(30_000L, startAfterDrag(10_000, -160f, 400, 20_000, 90_000))
+        assertEquals(0L, startAfterDrag(10_000, 160f, 400, 20_000, 90_000))
+        assertEquals(90_000L, startAfterDrag(88_000, -160f, 400, 20_000, 90_000))
+        assertEquals(0L, startAfterDrag(0, -100f, 400, 10_000, 0))
+    }
+
     @Test fun selectionStopsAtVideoOrSongEnd() {
         val window = SongWindowMs(90_000, 30_000)
         assertEquals(30_000L, window.length(12_345))

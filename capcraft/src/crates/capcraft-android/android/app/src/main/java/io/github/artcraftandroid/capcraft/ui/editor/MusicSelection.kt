@@ -8,7 +8,8 @@ import io.github.artcraftandroid.capcraft.core.MobileSession
 import io.github.artcraftandroid.capcraft.core.TimelineView
 
 // The host supplies the optional picker. Standalone CapCraft retains its own local shelf.
-typealias MusicPicker = @Composable (Long, () -> Unit, (Uri, Long) -> Unit) -> Unit
+class SongScene(val aspect: Float, val seek: (Long) -> Unit, val frame: () -> android.graphics.Bitmap?)
+typealias MusicPicker = @Composable (Long, SongScene, () -> Unit, (Uri, Long, Uri?) -> Unit) -> Unit
 val LocalMusicPicker = staticCompositionLocalOf<MusicPicker?> { null }
 
 fun MobileSession.addMusicWindow(path: String, atUs: Long, offsetUs: Long, lengthUs: Long): TimelineView {
@@ -29,6 +30,23 @@ fun MobileSession.addMusicWindow(path: String, atUs: Long, offsetUs: Long, lengt
         val result = view()
         val clip = result.rows.flatMap { it.clips }.single { it.id == id }
         check(kotlin.math.abs(clip.startUs - atUs) <= 1 && kotlin.math.abs(clip.durationUs - wanted) <= 1)
+        return result.copy(createdId = id)
+    } catch (failure: Exception) {
+        runCatching { delete(listOf(id)) }
+        throw failure
+    }
+}
+
+// A full-canvas transparent image uses the same placement as CapCraft drawings.
+fun MobileSession.addSongArt(path: String, at: Long, duration: Long): TimelineView {
+    val overlay = addOverlay(import(path).id, at)
+    val id = overlay.createdId
+    try {
+        val before = overlay.rows.flatMap { it.clips }.single { it.id == id }
+        if (before.durationUs != duration) trim(id, false, duration - before.durationUs)
+        val result = view()
+        val actual = result.rows.flatMap { it.clips }.single { it.id == id }
+        check(actual.startUs == at && kotlin.math.abs(actual.durationUs - duration) <= 1)
         return result.copy(createdId = id)
     } catch (failure: Exception) {
         runCatching { delete(listOf(id)) }

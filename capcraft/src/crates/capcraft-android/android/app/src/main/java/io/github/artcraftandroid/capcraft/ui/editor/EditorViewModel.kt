@@ -827,13 +827,21 @@ class EditorViewModel(app: Application, val path: String) : AndroidViewModel(app
         }
     }
 
-    fun insertMusic(uri: Uri, atUs: Long, offsetUs: Long, lengthUs: Long) {
+    fun insertMusic(uri: Uri, atUs: Long, offsetUs: Long, lengthUs: Long, art: Uri?) {
         val original = session ?: return
         val revision = timeline?.revision
         edit(select = { it.createdId }) {
             check(this === original && view().revision == revision) { "Timeline changed. Choose the song again." }
             val file = Media.importUri(getApplication(), path, uri)
-            addMusicWindow(file.absolutePath, atUs, offsetUs, lengthUs)
+            val image = art?.let { Media.importUri(getApplication(), path, it) }
+            val added = addMusicWindow(file.absolutePath, atUs, offsetUs, lengthUs)
+            if (image == null) added else try {
+                val audio = added.rows.flatMap { it.clips }.single { it.id == added.createdId }
+                addSongArt(image.absolutePath, atUs, audio.durationUs).copy(createdId = audio.id)
+            } catch (failure: Exception) {
+                runCatching { delete(listOf(added.createdId)) }
+                throw failure
+            }
         }
     }
 

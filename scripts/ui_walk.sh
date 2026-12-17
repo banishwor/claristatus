@@ -443,7 +443,7 @@ walk_quick_edit() {
     sleep 2
     shot "${prefix}_$tool"; dumpwin "${prefix}_$tool"
     if [ "$tool" = "Music" ]; then
-      tap_text "Pick music from YouTube" || { log "Missing YouTube option"; exit 1; }
+      tap_text "YouTube" || { log "Missing YouTube option"; exit 1; }
       sleep 1
       shot "${prefix}_youtube"; dumpwin "${prefix}_youtube"
       grep -q "Song or artist" "emulator_dumps/${prefix}_youtube.xml" || exit 1

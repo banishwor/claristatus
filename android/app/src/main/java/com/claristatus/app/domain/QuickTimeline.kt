@@ -3,6 +3,7 @@ package com.claristatus.app.domain
 import android.content.Context
 import android.net.Uri
 import io.github.artcraftandroid.capcraft.ui.editor.addMusicWindow
+import io.github.artcraftandroid.capcraft.ui.editor.addSongArt
 import com.claristatus.app.data.model.VideoMetadata
 import io.github.artcraftandroid.capcraft.CapCraftEngine
 import io.github.artcraftandroid.capcraft.core.*
@@ -124,6 +125,7 @@ internal class QuickTimeline(private val context: Context, private val uri: Uri,
             val music = added.rows.flatMap { row -> row.clips }.single { c -> c.id == added.createdId }
             if (music.durationUs > length) trim(music.id, false, length - music.durationUs)
             patch(music.id) { put("volume", e.musicVolume.toDouble()) }
+            e.selection?.png?.let { art -> addSongArt(art.absolutePath, 0L, minOf(length, music.durationUs)) }
         }
         check(abs(view().durationUs - length) <= 33_334L)
     }

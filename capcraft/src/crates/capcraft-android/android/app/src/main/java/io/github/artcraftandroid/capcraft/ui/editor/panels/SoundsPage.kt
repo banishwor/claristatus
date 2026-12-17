@@ -243,9 +243,14 @@ fun SoundsPage(vm: EditorViewModel) {
     var insertion by remember(vm) { mutableStateOf<Pair<Long, Long>?>(null) }
     val window = insertion
     if (picker != null && window != null) {
-        picker(window.second, { insertion = null }) { uri, offset ->
+        val timeline = vm.timeline ?: return
+        val scene = io.github.artcraftandroid.capcraft.ui.editor.SongScene(
+            timeline.width.toFloat() / timeline.height.toFloat().coerceAtLeast(1f),
+            { vm.scrub(window.first + it) }, { vm.lastFrame })
+        picker(window.second, scene, { vm.scrub(window.first); insertion = null }) { uri, offset, art ->
+            vm.scrub(window.first)
             insertion = null
-            vm.insertMusic(uri, window.first, offset, window.second)
+            vm.insertMusic(uri, window.first, offset, window.second, art)
             vm.panel = null
         }
     }

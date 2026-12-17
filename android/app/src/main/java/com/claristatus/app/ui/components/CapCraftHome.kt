@@ -104,8 +104,10 @@ fun CapCraftHome(
         val current = editor
         if (current != null && ready?.isSuccess == true) {
             Box(modifier.fillMaxSize()) {
-                val picker: io.github.artcraftandroid.capcraft.ui.editor.MusicPicker = { length, close, use ->
-                    com.claristatus.app.music.MusicDialog(length, close) { uri, offset, _ -> use(uri, offset) }
+                val picker: io.github.artcraftandroid.capcraft.ui.editor.MusicPicker = { length, scene, close, use ->
+                    com.claristatus.app.music.MusicDialog(length, scene, close) { uri, choice ->
+                        use(uri, choice.offsetUs, choice.png?.let { android.net.Uri.fromFile(it) })
+                    }
                 }
                 CompositionLocalProvider(io.github.artcraftandroid.capcraft.ui.editor.LocalMusicPicker provides picker) {
                     EditorScreen(

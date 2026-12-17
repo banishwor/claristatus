@@ -110,7 +110,7 @@ internal fun SongStudio(song: Ready, lengthUs: Long, scene: SongScene, initial: 
     val badge = remember(art,label.style) {
         if (label.style == Badge.Hidden) null else badgeBitmap(song.track,label.style,art)
     }
-    val player = remember(song) { ExoPlayer.Builder(context).setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(androidx.media3.common.C.USAGE_MEDIA).setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC).build(), true).build().apply { repeatMode = Player.REPEAT_MODE_ONE } }
+    val player = remember(song) { ExoPlayer.Builder(context).setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(androidx.media3.common.C.USAGE_MEDIA).setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC).build(), true).setHandleAudioBecomingNoisy(true).build().apply { repeatMode = Player.REPEAT_MODE_ONE } }
     var playing by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var failure by remember { mutableStateOf<String?>(null) }

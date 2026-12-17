@@ -20,7 +20,7 @@ internal fun Listen(track: Track, dir: File, stop: () -> Unit, started: () -> Un
         ExoPlayer.Builder(context).setLoadControl(DefaultLoadControl.Builder()
             .setBufferDurationsMs(1500, 4000, 500, 1000).build())
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true).build()
+                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true).setHandleAudioBecomingNoisy(true).build()
     }
     var route by remember(track.id) { mutableIntStateOf(0) }
     var local by remember(track.id) { mutableStateOf(false) }

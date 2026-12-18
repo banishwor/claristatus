@@ -229,6 +229,7 @@ internal fun DeliveryReview(
                             }
                             val shape = RoundedCornerShape(16.dp)
                             if (!busy) Column(Modifier.padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                if (direct && !complete) Text(selected?.label ?: "No recipient chosen",fontWeight=FontWeight.SemiBold)
                                 Button(onClick={
                                     when {
                                         complete -> delivered()

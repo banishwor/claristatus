@@ -19,7 +19,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,7 +76,8 @@ internal fun RustPostDialog(
     onDismiss: () -> Unit,
     pairingOnly: Boolean = false,
     onDeliveredClose: (() -> Unit)? = null,
-    quick: com.claristatus.app.ui.QuickPick? = null
+    quick: com.claristatus.app.ui.QuickPick? = null,
+    onLinked: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -90,6 +90,7 @@ internal fun RustPostDialog(
         File(context.filesDir, "wa-spike-session.db").absolutePath
     }
 
+    var requesting by remember { mutableStateOf(false) }
     var libMissing by remember { mutableStateOf(false) }
     var phone by remember { mutableStateOf(prefs.getString("phone", "") ?: "") }
     var startResult by remember { mutableStateOf("") }
@@ -123,8 +124,14 @@ internal fun RustPostDialog(
     // Resume any persisted session on open, then poll phase / pair code /
     // audience counts once a second. All native calls off the main thread.
     LaunchedEffect(Unit) {
+        if (pairingOnly && com.claristatus.app.BuildConfig.CONNECTION_WALK) {
+            while (true) {
+                stateRaw = "phase=" + withContext(Dispatchers.IO) { walkPhase(context) }
+                delay(300)
+            }
+        }
         apply(withContext(Dispatchers.IO) {
-            SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
+            resumeSavedSession(dbPath)
         }) { startResult = it }
         while (true) {
             apply(withContext(Dispatchers.IO) {
@@ -140,12 +147,14 @@ internal fun RustPostDialog(
         }
     }
 
-    val phase = kv(stateRaw, "phase") ?: "—"
-    val connected = phase == "connected"
+    val phase = phaseAfterPoll(kv(stateRaw, "phase"))
+    val connection = homeConnection(phase)
+    val connected = connection == HomeConnection.CONNECTED
     LaunchedEffect(connected) {
         if (connected && phone.length in 11..15) {
             prefs.edit().putString("phone", phone).apply()
         }
+        if (connected && pairingOnly) onLinked()
     }
     val audienceObserved = kv(audienceRaw, "audience_observed") == "true"
     val failClosed = kv(audienceRaw, "fail_closed") != "false"
@@ -203,15 +212,26 @@ internal fun RustPostDialog(
                         color = ErrorRed,
                         fontWeight = FontWeight.Bold
                     )
-                } else if (!pairingOnly && !connected && phone.length in 11..15 &&
-                    phase !in listOf(
-                        "logged-out", "pair-error", "pair-code-error",
-                        "pair-code-expired", "connect-failure", "error"
-                    )
-                ) {
-                    // Saved session resuming: never ask number again.
-                    Text("Resuming saved session…", color = primaryText, fontWeight = FontWeight.Bold)
-                    Text("Phase: $phase", color = secondaryText, fontSize = 13.sp)
+                } else if (!connected && connection.action == PostAction.WAIT) {
+                    Text(connection.label, color = TextPrimary, fontWeight = FontWeight.Bold)
+                    connection.recoveryHelp?.let { Text(it, color = TextSecondary) }
+                    if (pairCode.isNotEmpty()) {
+                        val remaining = kv(stateRaw, "pair_code_remaining_s")
+                        Text(
+                            "Pair code: $pairCode" +
+                                (remaining?.let { "  (expires in ${it}s)" } ?: ""),
+                            color = TextPrimary,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            "Enter it in WhatsApp > Linked devices > Link " +
+                                "with phone number instead.",
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
                 } else if (!connected) {
                     // Pairing: once, then the session persists.
                     OutlinedTextField(
@@ -234,15 +254,30 @@ internal fun RustPostDialog(
                     }
                     Button(
                         onClick = {
-                            prefs.edit().putString("phone", phone).apply()
+                            val digits = phone
+                            requesting = true
                             scope.launch {
-                                apply(withContext(Dispatchers.IO) {
-                                    SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, phone) } }
-                                }) { startResult = it }
+                                try {
+                                    apply(withContext(Dispatchers.IO) {
+                                        SessionStartGuard.run {
+                                            val state = nativeCall { WaSpike.nativeState() }
+                                            val raw = (state as? NativeResult.Ok)?.value.orEmpty()
+                                            if (!homeConnection(phaseAfterPoll(kv(raw, "phase"))).canStartPairing) {
+                                                NativeResult.Failed("Session changed. Check the current status.")
+                                            } else {
+                                                prefs.edit().putString("phone", digits).apply()
+                                                nativeCall { WaSpike.nativeStart(dbPath, digits) }
+                                            }
+                                        }
+                                    }) { startResult = it }
+                                } finally {
+                                    requesting = false
+                                }
                             }
                         },
-                        enabled = phone.length in 11..15,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        enabled = !requesting && connection.canStartPairing && phone.length in 11..15 &&
+                            !com.claristatus.app.BuildConfig.CONNECTION_WALK,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (review) green else EmeraldPrimary,
@@ -671,15 +706,14 @@ internal fun shouldRestartSession(phase: String, msSinceLastStart: Long): Boolea
 fun SessionHealthCard() {
     val context = LocalContext.current
     val dbPath = remember { File(context.filesDir, "wa-spike-session.db").absolutePath }
-    var phase by rememberSaveable { mutableStateOf(WhatsAppPhaseCache.lastKnown) }
+    var phase by remember { mutableStateOf("checking") }
     var diag by remember { mutableStateOf("") }
-    var attempts by remember { mutableStateOf(0) }
     var showPairing by remember { mutableStateOf(false) }
     var startError by remember { mutableStateOf<String?>(null) }
     val prefs = remember { context.getSharedPreferences("rust_post", Context.MODE_PRIVATE) }
     var lastConnected by remember { mutableStateOf(prefs.getString("last_connected", null)) }
     LaunchedEffect(Unit) {
-        val sr = withContext(Dispatchers.IO) { SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } } }
+        val sr = withContext(Dispatchers.IO) { resumeSavedSession(dbPath) }
         startError = when (sr) {
             NativeResult.LibMissing -> "WhatsApp library missing"
             is NativeResult.Failed -> "WhatsApp start failed"
@@ -692,7 +726,6 @@ fun SessionHealthCard() {
             phase = phaseAfterPoll(kv(raw, "phase"))
             WhatsAppPhaseCache.lastKnown = phase
             if (res is NativeResult.Ok) {
-                attempts = kv(raw, "restart_attempts")?.toIntOrNull() ?: 0
                 diag = "age=${kv(raw, "phase_age_s") ?: "?"}s attempts=${kv(raw, "restart_attempts") ?: "?"} connect=${kv(raw, "connect_attempts") ?: "?"} disc=${kv(raw, "disconnect_count") ?: "?"} recon=${kv(raw, "reconnect_count") ?: "?"} reason=${kv(raw, "last_disconnect_reason") ?: ""} next=${kv(raw, "next_restart_s") ?: "?"} err=${kv(raw, "error") ?: ""}"
             }
             if (phase in listOf("starting", "disconnected")) {
@@ -709,28 +742,18 @@ fun SessionHealthCard() {
             delay(2_000)
         }
     }
-    val label = startError ?: when (phase) {
-        "connected" -> "WhatsApp connected"
-        "checking" -> "Checking connection"
-        "pair-code-pending" -> "Pairing code waiting"
-        "stream-replaced" -> "Session replaced on another device"
-        "stream-error" -> "WhatsApp stream error"
-        "connect-failure" -> "WhatsApp connection failed"
-        "temporary-ban" -> "WhatsApp temporarily restricted"
-        "client-outdated" -> "WhatsApp client outdated"
-        "logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error" -> "WhatsApp needs pairing"
-        "starting", "disconnected" -> "WhatsApp resuming…"
-        else -> "WhatsApp status unknown"
-    }
+    val connection = homeConnection(phase)
+    val label = startError ?: connection.label
     Surface(color = ObsidianCard, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, ObsidianBorder),
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(label, color = TextPrimary, fontWeight = FontWeight.Bold)
-            if ((phase in listOf("starting", "disconnected") && attempts >= 1) || phase in listOf("logged-out","pair-error","pair-code-error","pair-code-expired","connect-failure","error","not-started")) {
-                TextButton(onClick = { showPairing = true }) { Text("Link WhatsApp") }
+            connection.linkLabel?.let { action ->
+                TextButton(onClick = { showPairing = true }) { Text(action) }
             }
+            connection.recoveryHelp?.let { Text(it, color = TextSecondary) }
             val scope = rememberCoroutineScope()
-            TextButton(onClick = {
+            if (connection.canLogout) TextButton(onClick = {
                 scope.launch {
                     val ok = withContext(Dispatchers.IO) {
                         val r = nativeCall { WaSpike.nativeLogout() }
@@ -743,7 +766,7 @@ fun SessionHealthCard() {
                     if (ok) showPairing = true
                 }
             }) { Text("Logout / re-link") }
-            if (showPairing) RustPostDialog(emptyList(), { showPairing = false }, pairingOnly = true)
+            if (showPairing) RustPostDialog(emptyList(), { showPairing = false }, pairingOnly = true, onLinked = { showPairing = false })
             Text(
                 "Phase: $phase · $diag" + if (lastConnected != null) " · Last connected $lastConnected" else "",
                 color = TextSecondary, fontSize = 13.sp
@@ -751,6 +774,12 @@ fun SessionHealthCard() {
         }
     }
 }
+
+internal suspend fun resumeSavedSession(dbPath: String): NativeResult =
+    SessionStartGuard.run {
+        if (File(dbPath).length() > 0) nativeCall { WaSpike.nativeStart(dbPath, "") }
+        else NativeResult.Ok("ok")
+    }
 
 object SessionStartGuard {
     private val mutex = Mutex()
@@ -819,7 +848,7 @@ fun UpdateSettingsRow() {
                         val best = releases.filter { !it.second }.maxByOrNull { com.claristatus.app.domain.UpdateChecker.releaseNumber(it.first) ?: -1 }
                         val tag = best?.first ?: ""
                         val vc = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrNull()?.takeIf { it in 1 until Int.MAX_VALUE.toLong() }?.toInt()
-                        if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isNewer(tag, vc)) {
+                        if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isNewer(tag, vc, com.claristatus.app.domain.UpdateChecker.publishedVersionCode(best.third))) {
                             apkUrl = com.claristatus.app.domain.UpdateChecker.apkAssetUrl(best.third)
                             status = if (apkUrl != null) "Update available: $tag" else "Update found but download unavailable — try manual download"
                         } else status = if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isValidTag(tag)) "Up to date" else "Update check failed — unrecognised release"

@@ -68,9 +68,8 @@ fun CapCraftHome(
     val ready by EngineReady.state.collectAsState()
     var editor by remember { mutableStateOf<Triple<String, List<Uri>, String?>?>(null) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    var showPairing by remember { mutableStateOf(false) }
-    val phase = rememberWhatsAppPhase()
-    val needsLink = phaseNeedsLink(phase)
+    var linkOrigin by rememberSaveable { mutableStateOf<LinkOrigin?>(null) }
+    val connection = homeConnection(rememberWhatsAppPhase())
 
     LaunchedEffect(Unit) {
         EngineReady.state.value = CapCraftEngine.init(context).await()
@@ -90,13 +89,19 @@ fun CapCraftHome(
     }
 
     val header: @Composable () -> Unit = {
-        HomeHeader(phase = phase, onStatusTap = { tab = 2 })
+        HomeHeader(connection = connection, onStatusTap = { tab = 2 })
     }
     val quickPost: @Composable () -> Unit = {
         QuickPostButton(
             isLoadingMetadata = isLoadingMetadata,
-            needsLink = needsLink,
-            onClick = { if (needsLink) tab = 2 else onQuickConvert() }
+            connection = connection,
+            onClick = {
+                when (connection.action) {
+                    PostAction.PICK -> onQuickConvert()
+                    PostAction.LINK -> linkOrigin = LinkOrigin.QUICK_POST
+                    PostAction.WAIT -> Unit
+                }
+            }
         )
     }
 
@@ -120,17 +125,13 @@ fun CapCraftHome(
                 MediaPickerHost()
             }
         } else if (settingsOpensWithoutEditor(tab, ready?.isSuccess == true)) {
-            // Lucy finding (PR #70): the status chip and the Quick
-            // Post Link path select Settings (tab 2), but Settings
-            // lived only inside the editor-ready HomeScreen, so on
-            // editor loading/failure nothing opened. Settings and
-            // WhatsApp linking must not depend on the editor engine:
+            // Settings and WhatsApp linking must not depend on the editor engine:
             // render the app-side Settings surface until the engine
             // is ready, then the library Settings tab takes over.
             EditorIndependentSettings(
-                phase = phase,
+                connection = connection,
                 editorFailed = ready?.isFailure == true,
-                onLink = { showPairing = true },
+                onLink = { linkOrigin = LinkOrigin.SETTINGS },
                 onHome = { tab = 0 },
                 modifier = modifier
             )
@@ -155,8 +156,8 @@ fun CapCraftHome(
                             homeBottom = quickPost,
                             settingsAccount = {
                                 AccountSettingsRows(
-                                    phase = phase,
-                                    onLink = { showPairing = true }
+                                    connection = connection,
+                                    onLink = { linkOrigin = LinkOrigin.SETTINGS }
                                 )
                             },
                             hasSettingsAccount = true,
@@ -181,21 +182,78 @@ fun CapCraftHome(
             )
         }
     }
-    if (showPairing) {
-        RustPostDialog(emptyList(), { showPairing = false }, pairingOnly = true)
+    if (linkOrigin != null) {
+        RustPostDialog(
+            emptyList(),
+            onDismiss = { linkOrigin = null },
+            pairingOnly = true,
+            onLinked = {
+                val resume = linkOrigin.resumesQuickPost()
+                linkOrigin = null
+                if (resume) onQuickConvert()
+            }
+        )
     }
 }
 
-/** Phases where Quick Post must route to Link (Settings), not the picker. */
-internal fun phaseNeedsLink(phase: String): Boolean = phase in listOf(
-    "logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error"
-)
+internal enum class PostAction { PICK, LINK, WAIT }
+internal enum class LinkOrigin { SETTINGS, QUICK_POST }
+
+internal fun LinkOrigin?.resumesQuickPost() = this == LinkOrigin.QUICK_POST
+
+internal enum class HomeConnection(
+    val label: String,
+    val action: PostAction,
+    val linkLabel: String? = null
+) {
+    CONNECTED("Connected", PostAction.PICK),
+    UNLINKED("Link WhatsApp", PostAction.LINK, "Link WhatsApp"),
+    PAIRING("Pairing…", PostAction.LINK, "Continue pairing"),
+    RETRY("Pairing failed", PostAction.LINK, "Retry pairing"),
+    EXPIRED("Code expired", PostAction.LINK, "Request new code"),
+    FAILED("Connection failed", PostAction.LINK, "Reconnect WhatsApp"),
+    RESUMING("Resuming…", PostAction.WAIT),
+    CHECKING("Checking…", PostAction.WAIT),
+    RESTRICTED("Temporarily restricted", PostAction.WAIT),
+    OUTDATED("Update required", PostAction.WAIT),
+    REPLACED("Session replaced", PostAction.WAIT),
+    STREAM_ERROR("Stream error", PostAction.WAIT),
+    UNKNOWN("Status unavailable", PostAction.WAIT);
+
+    val canStartPairing get() = action == PostAction.LINK && this != PAIRING
+    val recoveryHelp get() = when (this) {
+        REPLACED -> "Another session took over. Check Linked devices on your phone, then close and reopen ClariStatus."
+        STREAM_ERROR -> "Check your network and reopen ClariStatus to reconnect."
+        RESUMING -> "Check your internet connection and wait for the saved session to reconnect."
+        OUTDATED -> "Check for a ClariStatus update before trying again."
+        RESTRICTED -> "Wait until WhatsApp lifts the restriction before trying again."
+        UNKNOWN -> "Check that this build includes WhatsApp support, then reopen ClariStatus."
+        else -> null
+    }
+    val canLogout get() = this == CONNECTED
+}
+
+internal fun homeConnection(phase: String): HomeConnection = when (phase) {
+    "connected" -> HomeConnection.CONNECTED
+    "logged-out", "not-started" -> HomeConnection.UNLINKED
+    "pair-code-pending" -> HomeConnection.PAIRING
+    "pair-code-expired" -> HomeConnection.EXPIRED
+    "pair-error", "pair-code-error" -> HomeConnection.RETRY
+    "error", "connect-failure" -> HomeConnection.FAILED
+    "starting", "disconnected" -> HomeConnection.RESUMING
+    "checking" -> HomeConnection.CHECKING
+    "temporary-ban" -> HomeConnection.RESTRICTED
+    "client-outdated" -> HomeConnection.OUTDATED
+    "stream-replaced" -> HomeConnection.REPLACED
+    "stream-error" -> HomeConnection.STREAM_ERROR
+    else -> HomeConnection.UNKNOWN
+}
 
 /**
  * True when Settings is selected but the editor engine has not
  * started successfully (still loading, or failed): the app-side
  * Settings surface renders instead of the editor-gated HomeScreen,
- * so the chip / Quick Post Link path always opens something.
+ * so the chip always opens something.
  */
 internal fun settingsOpensWithoutEditor(tab: Int, editorSucceeded: Boolean): Boolean =
     tab == 2 && !editorSucceeded
@@ -210,7 +268,7 @@ internal fun settingsOpensWithoutEditor(tab: Int, editorSucceeded: Boolean): Boo
  */
 @Composable
 private fun EditorIndependentSettings(
-    phase: String,
+    connection: HomeConnection,
     editorFailed: Boolean,
     onLink: () -> Unit,
     onHome: () -> Unit,
@@ -252,7 +310,7 @@ private fun EditorIndependentSettings(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
             )
             SettingsSectionNative("Account")
-            AccountSettingsRows(phase = phase, onLink = onLink)
+            AccountSettingsRows(connection = connection, onLink = onLink)
             SettingsSectionNative("App")
             UpdateSettingsRow()
             SettingsSectionNative("About")
@@ -355,7 +413,7 @@ private fun HomeShell(
 /** Branding + badge left, WhatsApp status top-right. Two rows so
  * the chip never squeezes the title/badge at font scale 1.3. */
 @Composable
-private fun HomeHeader(phase: String, onStatusTap: () -> Unit) {
+private fun HomeHeader(connection: HomeConnection, onStatusTap: () -> Unit) {
     val fontScale = LocalDensity.current.fontScale
     val showTagline = fontScale <= 1.15f
     // At font scale 1.3 the title + chip at full sp widths exceed the
@@ -373,7 +431,7 @@ private fun HomeHeader(phase: String, onStatusTap: () -> Unit) {
                 fontSize = titleSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            WhatsAppStatus(phase = phase, labelSp = chipSp, onClick = onStatusTap)
+            WhatsAppStatus(connection = connection, labelSp = chipSp, onClick = onStatusTap)
         }
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -399,14 +457,14 @@ private fun HomeHeader(phase: String, onStatusTap: () -> Unit) {
 }
 
 @Composable
-private fun WhatsAppStatus(phase: String, labelSp: Float = 13f, onClick: () -> Unit) {
-    val (label, fullLabel, dot) = when (phase) {
-        "connected" -> Triple("WhatsApp · Connected", "WhatsApp connected", Color(0xFF25D366))
-        "checking" -> Triple("WhatsApp · Checking…", "Checking connection", Color(0xFFFFC107))
-        "pair-code-pending" -> Triple("Pairing…", "Pairing code waiting", Color(0xFFFFC107))
-        "starting", "disconnected" -> Triple("WhatsApp · Resuming…", "WhatsApp resuming", Color(0xFFFFC107))
-        else -> Triple("Link WhatsApp", "Link WhatsApp", Color(0xFFFFB300))
+private fun WhatsAppStatus(connection: HomeConnection, labelSp: Float = 13f, onClick: () -> Unit) {
+    val label = when (connection) {
+        HomeConnection.CONNECTED, HomeConnection.CHECKING, HomeConnection.RESUMING ->
+            "WhatsApp · ${connection.label}"
+        else -> connection.label
     }
+    val fullLabel = if (label.contains("WhatsApp")) label else "WhatsApp $label"
+    val dot = if (connection == HomeConnection.CONNECTED) Color(0xFF25D366) else Color(0xFFFFC107)
     Surface(
         color = Color.White.copy(alpha = 0.25f),
         shape = RoundedCornerShape(20.dp),
@@ -433,20 +491,19 @@ private fun WhatsAppStatus(phase: String, labelSp: Float = 13f, onClick: () -> U
  * Big gradient Quick Post, pinned above the tab bar on Home only
  * (daily driver; scroll-end would bury it). Single-line label;
  * the font-scale 1.3 screenshot is the proof it does not clip.
- * Disconnected: amber "Link WhatsApp first" subtitle, tap lands on
- * Settings instead of the picker; editing stays fully usable.
+ * Pairing started here continues into the video picker on success.
  */
 @Composable
 private fun QuickPostButton(
     isLoadingMetadata: Boolean,
-    needsLink: Boolean,
+    connection: HomeConnection,
     onClick: () -> Unit
 ) {
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
             .heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
             .background(HeroGradient)
-            .clickable(enabled = !isLoadingMetadata, onClick = onClick)
+            .clickable(enabled = !isLoadingMetadata && connection.action != PostAction.WAIT, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -467,8 +524,8 @@ private fun QuickPostButton(
             }
             if (!isLoadingMetadata) {
                 Text(
-                    if (needsLink) "Link WhatsApp first" else "Convert • HD status",
-                    color = if (needsLink) Color(0xFFFFE082) else Color.White.copy(alpha = 0.92f),
+                    if (connection == HomeConnection.CONNECTED) "Convert • HD status" else connection.label,
+                    color = if (connection != HomeConnection.CONNECTED) Color(0xFFFFE082) else Color.White.copy(alpha = 0.92f),
                     fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
                 )
             }
@@ -478,30 +535,36 @@ private fun QuickPostButton(
 
 /** Account section rows for the Settings tab, in CapCraft row anatomy. */
 @Composable
-private fun AccountSettingsRows(phase: String, onLink: () -> Unit) {
+private fun AccountSettingsRows(connection: HomeConnection, onLink: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var confirmLogout by remember { mutableStateOf(false) }
+    var confirmLogout by remember(connection) { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val dbPath = remember { File(context.filesDir, "wa-spike-session.db").absolutePath }
-    val connected = phase == "connected"
-    val checking = phase == "checking" || phase == "starting" || phase == "disconnected"
-
-    SettingsRowNative(
-        label = if (connected || checking) "WhatsApp" else "Link WhatsApp",
-        value = when {
-            connected -> "● Connected"
-            checking -> "Checking…"
-            else -> null
-        },
-        onClick = if (connected || checking) null else onLink
-    )
-    SettingsRowNative(label = "Logout / re-link", value = null) { confirmLogout = true }
+    if (connection != HomeConnection.UNLINKED) {
+        SettingsRowNative(label = "WhatsApp", value = connection.label, onClick = null)
+    }
+    connection.recoveryHelp?.let { help ->
+        var showHelp by remember(connection) { mutableStateOf(false) }
+        SettingsRowNative(label = "Connection help", value = null) { showHelp = true }
+        if (showHelp) AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text(connection.label) },
+            text = { Text(help) },
+            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("OK") } }
+        )
+    }
+    connection.linkLabel?.let { label ->
+        SettingsRowNative(label = label, value = null, onClick = onLink)
+    }
+    if (connection.canLogout) {
+        SettingsRowNative(label = "Logout / re-link", value = null) { confirmLogout = true }
+    }
     message?.let {
         Text(it, color = Color(0xFFFF4D4F), fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
     }
-    if (confirmLogout) {
+    if (connection.canLogout && confirmLogout) {
         AlertDialog(
             onDismissRequest = { confirmLogout = false },
             title = { Text("Logout / re-link WhatsApp?") },
@@ -596,30 +659,28 @@ private fun AboutClariStatus() {
 
 /**
  * Polls the WhatsApp session phase; resumes a saved session once.
- * Seeded from the last known phase and saveable across recreation,
- * with the first poll immediate (before the resume start), so a
- * connected session shows connected instantly on reopen while any
- * reconnect continues in the background.
+ * A cached connection must never enable logout or bypass pairing before a fresh poll.
  */
 @Composable
 private fun rememberWhatsAppPhase(): String {
     val context = LocalContext.current
     val dbPath = remember { File(context.filesDir, "wa-spike-session.db").absolutePath }
-    var phase by rememberSaveable { mutableStateOf(WhatsAppPhaseCache.lastKnown) }
+    var phase by remember { mutableStateOf("checking") }
     LaunchedEffect(Unit) {
+        if (com.claristatus.app.BuildConfig.CONNECTION_WALK) {
+            while (true) {
+                phase = withContext(Dispatchers.IO) { walkPhase(context) }
+                delay(300)
+            }
+        }
         suspend fun poll(): String {
             val res = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeState() } }
-            val raw = (res as? NativeResult.Ok)?.value ?: ""
+            val raw = (res as? NativeResult.Ok)?.value ?: return "unavailable"
             return phaseAfterPoll(kv(raw, "phase"))
         }
-        val first = poll()
-        if (first != "not-started") {
-            phase = first
-            WhatsAppPhaseCache.lastKnown = first
-        }
-        withContext(Dispatchers.IO) {
-            SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
-        }
+        // Do not publish not-started before resuming a saved DB. A fresh
+        // install must never create a bot without a phone number.
+        withContext(Dispatchers.IO) { resumeSavedSession(dbPath) }
         // Reconnect timing is separate from status polling (Lucy
         // finding, PR #71): polls may run every 500 ms, but start
         // attempts keep the old 2 s cadence, measured from the last
@@ -629,7 +690,7 @@ private fun rememberWhatsAppPhase(): String {
         // 30 s fast-poll window (Lucy finding, PR #71).
         var lastStartAt = SystemClock.elapsedRealtime()
         val pollStartedAt = SystemClock.elapsedRealtime()
-        var connectedOnce = phase == "connected"
+        var connectedOnce = false
         while (true) {
             phase = poll()
             WhatsAppPhaseCache.lastKnown = phase
@@ -647,4 +708,12 @@ private fun rememberWhatsAppPhase(): String {
         }
     }
     return phase
+}
+
+
+// Emulator UI data only. Never supplies credentials, native state or a posting result.
+internal fun walkPhase(context: android.content.Context): String {
+    check(com.claristatus.app.BuildConfig.CONNECTION_WALK)
+    val file = File(context.filesDir, "connection-walk")
+    return if (file.exists()) file.readText().trim() else "not-started"
 }

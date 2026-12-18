@@ -110,7 +110,7 @@ internal fun SongStudio(song: Ready, lengthUs: Long, scene: SongScene, initial: 
     val badge = remember(art,label.style) {
         if (label.style == Badge.Hidden) null else badgeBitmap(song.track,label.style,art)
     }
-    val player = remember(song) { ExoPlayer.Builder(context).build().apply { repeatMode = Player.REPEAT_MODE_ONE } }
+    val player = remember(song) { ExoPlayer.Builder(context).setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(androidx.media3.common.C.USAGE_MEDIA).setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC).build(), true).setHandleAudioBecomingNoisy(true).build().apply { repeatMode = Player.REPEAT_MODE_ONE } }
     var playing by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -125,6 +125,7 @@ internal fun SongStudio(song: Ready, lengthUs: Long, scene: SongScene, initial: 
     }
     DisposableEffect(player) {
         player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying && playing) playing = false }
             override fun onPlayerError(error: PlaybackException) {
                 failure = "Preview failed. Try again or change the song."
                 playing = false
@@ -239,8 +240,11 @@ internal fun SongStudio(song: Ready, lengthUs: Long, scene: SongScene, initial: 
                 IconButton(onClick={ move(start-100) }) { Text("−.1",fontSize=13.sp) }
                 ThinTrack("Song position",start.toFloat()/max.coerceAtLeast(1),Modifier.weight(1f)) { move((it*max).toLong()) }
                 IconButton(onClick={ move(start+100) }) { Text("+.1",fontSize=13.sp) }
-                IconButton(onClick={ playing = !playing }) {
-                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,if (playing) "Pause" else "Loop section")
+                TextButton(onClick = { playing = !playing }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        if (playing) "Pause" else "Loop section", Modifier.size(20.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Song only", fontSize = 12.sp)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.SpaceBetween) {

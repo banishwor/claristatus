@@ -20,6 +20,25 @@ class MusicSourceTest {
         assertEquals(0L, startAfterDrag(0, -100f, 400, 10_000, 0))
     }
 
+    @Test fun recentSearchesAreBoundedAndDeduplicated() {
+        val recent = (1..10).fold(emptyList<String>()) { list,n -> updatedQueries(list,"Song $n") }
+        assertEquals(8, recent.size)
+        val moved = updatedQueries(recent, " song 5 ")
+        assertEquals("song 5",moved.first())
+        assertEquals(1,moved.count { it.equals("song 5",true) })
+        assertEquals(moved,updatedQueries(moved,"   "))
+    }
+
+    @Test fun existingAudioIgnoresPartialAndInvalidFiles() {
+        File(temp.root,"$id.part").writeText("ok")
+        File(temp.root,"$id.m4a").writeText("bad")
+        assertNull(cachedAudio(temp.root,id) { it.readText() == "ok" })
+        val opus = File(temp.root,"$id.webm").apply { writeText("ok") }
+        assertEquals(opus,cachedAudio(temp.root,id) { it.readText() == "ok" })
+        opus.delete()
+        assertNull(cachedAudio(temp.root,id) { it.readText() == "ok" })
+    }
+
     @Test fun selectionStopsAtVideoOrSongEnd() {
         val window = SongWindowMs(90_000, 30_000)
         assertEquals(30_000L, window.length(12_345))

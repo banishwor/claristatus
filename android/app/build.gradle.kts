@@ -20,6 +20,9 @@ android {
             require(value.matches(Regex("[a-zA-Z0-9_-]*")))
             buildConfigField("String", key, "\"$value\"")
         }
+        // Only the emulator walk lacks the WhatsApp JNI library. Never
+        // enable UI fixtures in a distributed or ordinary debug build.
+        buildConfigField("boolean", "CONNECTION_WALK", "false")
         versionCode = 20
         versionName = "1.1.0"
 
@@ -56,6 +59,9 @@ android {
             )
         }
         debug {
+            if (System.getenv("GITHUB_WORKFLOW") == "Android Emulator UI Check") {
+                buildConfigField("boolean", "CONNECTION_WALK", "true")
+            }
             isMinifyEnabled = false
             if (!System.getenv("CLARISTATUS_KEYSTORE_PATH").isNullOrBlank()) {
                 signingConfig = signingConfigs.getByName("persistent")

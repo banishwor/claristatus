@@ -19,7 +19,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,8 +60,7 @@ data class RustPostPart(
 /**
  * Combined-build post route: pair once (8-digit code), audience guard
  * fail-closed, then post the converted file(s) directly via the
- * on-phone Rust core. The PC companion route is untouched and remains
- * available alongside this.
+ * on-phone Rust core.
  *
  * Everything the native post call needs is supplied by the app: path,
  * thumbnail JPEG (extracted + size-capped here), duration and
@@ -72,11 +70,13 @@ data class RustPostPart(
  * stays counts-only; native re-checks the guard at post time.
  */
 @Composable
-fun RustPostDialog(
+internal fun RustPostDialog(
     parts: List<RustPostPart>,
     onDismiss: () -> Unit,
     pairingOnly: Boolean = false,
-    onDeliveredClose: (() -> Unit)? = null
+    onDeliveredClose: (() -> Unit)? = null,
+    quick: com.claristatus.app.ui.QuickPick? = null,
+    onLinked: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -89,6 +89,7 @@ fun RustPostDialog(
         File(context.filesDir, "wa-spike-session.db").absolutePath
     }
 
+    var requesting by remember { mutableStateOf(false) }
     var libMissing by remember { mutableStateOf(false) }
     var phone by remember { mutableStateOf(prefs.getString("phone", "") ?: "") }
     var startResult by remember { mutableStateOf("") }
@@ -96,6 +97,7 @@ fun RustPostDialog(
     var stateRaw by remember { mutableStateOf("") }
     var audienceRaw by remember { mutableStateOf("") }
     var posting by remember { mutableStateOf(false) }
+    var deliveryNotice by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<String>>(emptyList()) }
     // Parts that already landed this dialog session. Retry resumes from
     // the first unposted part; posted parts are never re-sent (duplicate
@@ -108,6 +110,7 @@ fun RustPostDialog(
     var manualError by remember { mutableStateOf<String?>(null) }
     var confirmContact by remember { mutableStateOf<Pair<String, String>?>(null) }
     var sentToContact by remember { mutableStateOf<Map<String, Set<Int>>>(emptyMap()) }
+    var sentCaptionToContact by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     fun apply(result: NativeResult, onOk: (String) -> Unit) {
         when (result) {
@@ -120,8 +123,14 @@ fun RustPostDialog(
     // Resume any persisted session on open, then poll phase / pair code /
     // audience counts once a second. All native calls off the main thread.
     LaunchedEffect(Unit) {
+        if (pairingOnly && com.claristatus.app.BuildConfig.CONNECTION_WALK) {
+            while (true) {
+                stateRaw = "phase=" + withContext(Dispatchers.IO) { walkPhase(context) }
+                delay(300)
+            }
+        }
         apply(withContext(Dispatchers.IO) {
-            SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } }
+            resumeSavedSession(dbPath)
         }) { startResult = it }
         while (true) {
             apply(withContext(Dispatchers.IO) {
@@ -137,12 +146,14 @@ fun RustPostDialog(
         }
     }
 
-    val phase = kv(stateRaw, "phase") ?: "—"
-    val connected = phase == "connected"
+    val phase = phaseAfterPoll(kv(stateRaw, "phase"))
+    val connection = homeConnection(phase)
+    val connected = connection == HomeConnection.CONNECTED
     LaunchedEffect(connected) {
         if (connected && phone.length in 11..15) {
             prefs.edit().putString("phone", phone).apply()
         }
+        if (connected && pairingOnly) onLinked()
     }
     val audienceObserved = kv(audienceRaw, "audience_observed") == "true"
     val failClosed = kv(audienceRaw, "fail_closed") != "false"
@@ -152,14 +163,20 @@ fun RustPostDialog(
     val canPost = !libMissing && !posting && connected &&
         audienceObserved && !failClosed && !allPosted
 
+    val review = quick != null && connected && !libMissing && parts.isNotEmpty()
+    val primaryText = if (review) ink else TextPrimary
+    val secondaryText = if (review) Color(0xff526261) else TextSecondary
     val closeDialog = if (allPosted || sentToContact.values.any { it.isNotEmpty() && it.size == parts.size })
         onDeliveredClose ?: onDismiss else onDismiss
-    Dialog(onDismissRequest = { if (!posting) closeDialog() }) {
+    Dialog(onDismissRequest = { if (!posting) closeDialog() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = !review)) {
+        MaterialTheme(colorScheme = if (review) lightColorScheme(primary = Color(0xff006b49),
+            surface = Color.White, onSurface = ink) else MaterialTheme.colorScheme) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ObsidianSurface,
-            border = BorderStroke(1.dp, ObsidianBorder),
-            modifier = Modifier.fillMaxWidth()
+            shape = RoundedCornerShape(if (review) 0.dp else 24.dp),
+            color = if (review) Color.White else ObsidianSurface,
+            border = if (review) null else BorderStroke(1.dp, ObsidianBorder),
+            modifier = if (review) Modifier.fillMaxSize().imePadding() else Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
@@ -168,20 +185,25 @@ fun RustPostDialog(
                     .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    if (pairingOnly) "Link WhatsApp" else "Post to WhatsApp Status",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    if (pairingOnly) "Pair this phone with WhatsApp."
-                    else if (parts.size == 1) "Converted file posts as-is."
-                    else "${parts.size} parts post in order, as converted.",
-                    color = TextSecondary,
-                    fontSize = 13.sp
-                )
+                if (review && quick != null) {
+                    QuickReview(parts, quick.quality.label, quick.caption, { quick.caption = it },
+                        postedParts.size, posting, closeDialog, captionLocked = postedParts.isNotEmpty())
+                } else {
+                    Text(
+                        if (pairingOnly) "Link WhatsApp" else "Post to WhatsApp Status",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = primaryText,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (pairingOnly) "Pair this phone with WhatsApp."
+                        else if (parts.size == 1) "Converted file posts as-is."
+                        else "${parts.size} parts post in order, as converted.",
+                        color = secondaryText,
+                        fontSize = 13.sp
+                    )
 
+                }
                 if (libMissing) {
                     Text(
                         "On-phone posting is not in this build (native lib " +
@@ -189,54 +211,9 @@ fun RustPostDialog(
                         color = ErrorRed,
                         fontWeight = FontWeight.Bold
                     )
-                } else if (!pairingOnly && !connected && phone.length in 11..15 &&
-                    phase !in listOf(
-                        "logged-out", "pair-error", "pair-code-error",
-                        "pair-code-expired", "connect-failure", "error"
-                    )
-                ) {
-                    // Saved session resuming: never ask number again.
-                    Text("Resuming saved session…", color = TextPrimary, fontWeight = FontWeight.Bold)
-                    Text("Phase: $phase", color = TextSecondary, fontSize = 13.sp)
-                } else if (!connected) {
-                    // Pairing: once, then the session persists.
-                    OutlinedTextField(
-                        value = phone,
-                        onValueChange = { phone = it.filter { c -> c.isDigit() } },
-                        label = { Text("Phone, digits incl. country code") },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Phone
-                        ),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (phone.isNotEmpty() && phone.length !in 11..15) {
-                        Text(
-                            "Full international format, e.g. 91 + 10-digit " +
-                                "number. National format never yields a code.",
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            prefs.edit().putString("phone", phone).apply()
-                            scope.launch {
-                                apply(withContext(Dispatchers.IO) {
-                                    SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, phone) } }
-                                }) { startResult = it }
-                            }
-                        },
-                        enabled = phone.length in 11..15,
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = ObsidianBackground
-                        )
-                    ) { Text("Start pairing", fontWeight = FontWeight.Bold) }
-
-                    Text("Phase: $phase", color = TextPrimary, fontWeight = FontWeight.Bold)
+                } else if (!connected && connection.action == PostAction.WAIT) {
+                    Text(connection.label, color = TextPrimary, fontWeight = FontWeight.Bold)
+                    connection.recoveryHelp?.let { Text(it, color = TextSecondary) }
                     if (pairCode.isNotEmpty()) {
                         val remaining = kv(stateRaw, "pair_code_remaining_s")
                         Text(
@@ -254,27 +231,100 @@ fun RustPostDialog(
                             fontSize = 13.sp
                         )
                     }
+                } else if (!connected) {
+                    // Pairing: once, then the session persists.
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it.filter { c -> c.isDigit() } },
+                        label = { Text("Phone, digits incl. country code") },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Phone
+                        ),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (phone.isNotEmpty() && phone.length !in 11..15) {
+                        Text(
+                            "Full international format, e.g. 91 + 10-digit " +
+                                "number. National format never yields a code.",
+                            color = secondaryText,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            val digits = phone
+                            requesting = true
+                            scope.launch {
+                                try {
+                                    apply(withContext(Dispatchers.IO) {
+                                        SessionStartGuard.run {
+                                            val state = nativeCall { WaSpike.nativeState() }
+                                            val raw = (state as? NativeResult.Ok)?.value.orEmpty()
+                                            if (!homeConnection(phaseAfterPoll(kv(raw, "phase"))).canStartPairing) {
+                                                NativeResult.Failed("Session changed. Check the current status.")
+                                            } else {
+                                                prefs.edit().putString("phone", digits).apply()
+                                                nativeCall { WaSpike.nativeStart(dbPath, digits) }
+                                            }
+                                        }
+                                    }) { startResult = it }
+                                } finally {
+                                    requesting = false
+                                }
+                            }
+                        },
+                        enabled = !requesting && connection.canStartPairing && phone.length in 11..15 &&
+                            !com.claristatus.app.BuildConfig.CONNECTION_WALK,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (review) green else EmeraldPrimary,
+                            contentColor = if (review) ink else ObsidianBackground
+                        )
+                    ) { Text("Start pairing", fontWeight = FontWeight.Bold) }
+
+                    Text("Phase: $phase", color = primaryText, fontWeight = FontWeight.Bold)
+                    if (pairCode.isNotEmpty()) {
+                        val remaining = kv(stateRaw, "pair_code_remaining_s")
+                        Text(
+                            "Pair code: $pairCode" +
+                                (remaining?.let { "  (expires in ${it}s)" } ?: ""),
+                            color = primaryText,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Text(
+                            "Enter it in WhatsApp > Linked devices > Link " +
+                                "with phone number instead.",
+                            color = secondaryText,
+                            fontSize = 13.sp
+                        )
+                    }
                     if (startResult.isNotEmpty() && startResult != "ok") {
                         MonoText("start: $startResult")
                     }
-                } else {
+                } else if (!review || !allPosted) {
                     // Connected: audience guard, fail-closed, counts only.
                     Text(
-                        "Connected. Audience: $audienceMode, $audienceCount people",
-                        color = TextPrimary,
+                        if (review) "Status audience · $audienceCount people" else "Connected. Audience: $audienceMode, $audienceCount people",
+                        color = primaryText,
                         fontWeight = FontWeight.Bold
                     )
                     if (!audienceObserved || failClosed) {
                         Text(
                             "Audience not confirmed yet — posting stays " +
                                 "blocked until it is (fail-closed).",
-                            color = WarningYellow,
+                            color = if (review) Color(0xff854000) else WarningYellow,
                             fontSize = 13.sp
                         )
                     }
                     if (!pairingOnly) {
                     Button(
                         onClick = {
+                            if (posting || quick?.active == false) return@Button
+                            val caption = quick?.caption.orEmpty()
                             posting = true
                             scope.launch {
                                 val out = results.toMutableList()
@@ -285,21 +335,30 @@ fun RustPostDialog(
                                 // already landed.
                                 for ((index, part) in parts.withIndex()) {
                                     if (index in postedParts) continue
-                                    val evidence = postPart(context, part)
-                                    out += "Part ${index + 1}/${parts.size}: $evidence"
-                                    results = out.toList()
-                                    if (evidence.startsWith("error")) break
+                                    if (quick?.active == false) break
+                                    val evidence = postPart(context, part, captionForPart(caption, index))
+                                    if (quick != null) {
+                                        if (!evidence.startsWith("ok ")) {
+                                            deliveryNotice = "Part ${index + 1} wasn’t confirmed. Check WhatsApp before retrying."
+                                            break
+                                        }
+                                        deliveryNotice = "Posted · ${index + 1} of ${parts.size}"
+                                    } else {
+                                        out += "Part ${index + 1}/${parts.size}: $evidence"
+                                        results = out.toList()
+                                        if (evidence.startsWith("error")) break
+                                    }
                                     postedParts = postedParts + index
                                 }
                                 posting = false
                             }
                         },
                         enabled = canPost,
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = ObsidianBackground
+                            containerColor = if (review) green else EmeraldPrimary,
+                            contentColor = if (review) ink else ObsidianBackground
                         )
                     ) {
                         Text(
@@ -329,15 +388,15 @@ fun RustPostDialog(
                         },
                         enabled = !posting,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Send HD to contact", color = TextPrimary) }
+                    ) { Text(if (review) "Send HD" else "Send HD to contact", color = primaryText) }
                     if (showContacts) {
                         if (contacts.isEmpty()) {
                             Text(
                                 "No synced contacts yet — type a number below or wait for sync.",
-                                color = WarningYellow, fontSize = 13.sp
+                                color = if (review) Color(0xff854000) else WarningYellow, fontSize = 13.sp
                             )
                         }
-                        Text("${contacts.size} synced contacts", color = TextSecondary, fontSize = 12.sp)
+                        Text("${contacts.size} synced contacts", color = secondaryText, fontSize = 12.sp)
                         OutlinedTextField(value = contactQuery, onValueChange = { contactQuery = it },
                             label = { Text("Search contacts") }, singleLine = true,
                             modifier = Modifier.fillMaxWidth())
@@ -353,59 +412,77 @@ fun RustPostDialog(
                                     else if ((com.claristatus.app.domain.PhoneNormaliser.normalise(manualNumber) as? com.claristatus.app.domain.NormalisedPhone.Ok)?.e164Digits == n.e164Digits) manualError = "Could not register number — check connection"
                                 }
                             } else manualError = "Invalid number — include country code"
-                        }, enabled = !posting, modifier = Modifier.fillMaxWidth()) { Text("Use typed number", color = TextPrimary) }
+                        }, enabled = !posting, modifier = Modifier.fillMaxWidth()) { Text("Use typed number", color = primaryText) }
                         manualError?.let { Text(it, color = ErrorRed, fontSize = 13.sp) }
                         contacts.filter { it.second.contains(contactQuery, ignoreCase = true) }.forEach { contact ->
                             TextButton(
                                 onClick = { confirmContact = contact },
                                 enabled = !posting,
                                 modifier = Modifier.fillMaxWidth()
-                            ) { Text(contact.second, color = TextPrimary) }
+                            ) { Text(contact.second, color = primaryText) }
                         }
                     }
                     confirmContact?.let { contact ->
+                        if (0 in (sentToContact[contact.first] ?: emptySet()))
+                            Text("Caption already sent to this contact: \"${sentCaptionToContact[contact.first].orEmpty()}\" — retry resumes remaining parts, caption unchanged.", color = secondaryText, fontSize = 13.sp)
                         Text(
                             "Send HD to ${contact.second}?",
-                            color = TextPrimary, fontWeight = FontWeight.Bold
+                            color = primaryText, fontWeight = FontWeight.Bold
                         )
                         Button(
                             onClick = {
+                                if (posting || quick?.active == false) return@Button
+                                val caption = quick?.caption.orEmpty()
                                 posting = true
                                 scope.launch {
                                     val out = results.toMutableList()
                                     val already = sentToContact[contact.first] ?: emptySet()
+                                    val effectiveCaption = if (0 in already) sentCaptionToContact[contact.first] ?: caption else caption
                                     for ((index, part) in parts.withIndex()) {
                                         if (index in already) continue
-                                        val evidence = sendPartToContact(context, part, contact.first)
-                                        out += "Part ${index + 1}/${parts.size} to ${contact.second}: $evidence"
-                                        results = out.toList()
-                                        if (evidence.startsWith("error")) break
+                                        if (quick?.active == false) break
+                                        val evidence = sendPartToContact(context, part, contact.first, captionForPart(effectiveCaption, index))
+                                        if (quick != null) {
+                                            if (!evidence.startsWith("ok ")) {
+                                                deliveryNotice = "Part ${index + 1} wasn’t confirmed. Check WhatsApp before retrying."
+                                                break
+                                            }
+                                            deliveryNotice = "Sent HD · ${index + 1} of ${parts.size}"
+                                        } else {
+                                            out += "Part ${index + 1}/${parts.size} to ${contact.second}: $evidence"
+                                            results = out.toList()
+                                            if (evidence.startsWith("error")) break
+                                        }
                                         sentToContact = sentToContact +
                                             (contact.first to ((sentToContact[contact.first] ?: emptySet()) + index))
+                                        if (index == 0) sentCaptionToContact = sentCaptionToContact + (contact.first to effectiveCaption)
                                     }
                                     posting = false
                                     confirmContact = null
                                 }
                             },
                             enabled = !posting,
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldPrimary,
-                                contentColor = ObsidianBackground
+                                containerColor = if (review) green else EmeraldPrimary,
+                                contentColor = if (review) ink else ObsidianBackground
                             )
                         ) { Text("Confirm send", fontWeight = FontWeight.Bold) }
                     }
                     }
                 }
 
-                results.forEach { MonoText(it) }
+                if (review) {
+                    if (!posting && !allPosted && deliveryNotice.isNotEmpty()) Text(deliveryNotice)
+                } else results.forEach { MonoText(it) }
 
                 TextButton(
                     onClick = closeDialog,
                     enabled = !posting,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Close", color = TextSecondary) }
+                ) { Text(if (review && allPosted) "Done" else "Close", color = secondaryText) }
+                }
             }
         }
     }
@@ -430,7 +507,7 @@ private fun MonoText(text: String) {
  */
 private suspend fun postPart(
     context: Context,
-    part: RustPostPart
+    part: RustPostPart, caption: String
 ): String {
     val thumbFile = File(context.cacheDir, "rust-post-thumb.jpg")
     val thumbOk = writeThumbnail(context, part.file, thumbFile)
@@ -450,7 +527,7 @@ private suspend fun postPart(
                 part.file.absolutePath,
                 thumbFile.absolutePath,
                 durationS,
-                "",
+                caption,
                 width,
                 height
             )
@@ -464,7 +541,7 @@ private suspend fun postPart(
 }
 
 private suspend fun sendPartToContact(
-    context: Context, part: RustPostPart, handle: String
+    context: Context, part: RustPostPart, handle: String, caption: String
 ): String {
     val thumbFile = File(context.cacheDir, "rust-post-thumb.jpg")
     if (!writeThumbnail(context, part.file, thumbFile)) {
@@ -479,7 +556,7 @@ private suspend fun sendPartToContact(
         nativeCall {
             WaSpike.nativeSendVideoToContact(
                 handle, part.file.absolutePath, thumbFile.absolutePath,
-                durationS, "", width, height
+                durationS, caption, width, height
             )
         }
     }
@@ -628,15 +705,14 @@ internal fun shouldRestartSession(phase: String, msSinceLastStart: Long): Boolea
 fun SessionHealthCard() {
     val context = LocalContext.current
     val dbPath = remember { File(context.filesDir, "wa-spike-session.db").absolutePath }
-    var phase by rememberSaveable { mutableStateOf(WhatsAppPhaseCache.lastKnown) }
+    var phase by remember { mutableStateOf("checking") }
     var diag by remember { mutableStateOf("") }
-    var attempts by remember { mutableStateOf(0) }
     var showPairing by remember { mutableStateOf(false) }
     var startError by remember { mutableStateOf<String?>(null) }
     val prefs = remember { context.getSharedPreferences("rust_post", Context.MODE_PRIVATE) }
     var lastConnected by remember { mutableStateOf(prefs.getString("last_connected", null)) }
     LaunchedEffect(Unit) {
-        val sr = withContext(Dispatchers.IO) { SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, "") } } }
+        val sr = withContext(Dispatchers.IO) { resumeSavedSession(dbPath) }
         startError = when (sr) {
             NativeResult.LibMissing -> "WhatsApp library missing"
             is NativeResult.Failed -> "WhatsApp start failed"
@@ -649,7 +725,6 @@ fun SessionHealthCard() {
             phase = phaseAfterPoll(kv(raw, "phase"))
             WhatsAppPhaseCache.lastKnown = phase
             if (res is NativeResult.Ok) {
-                attempts = kv(raw, "restart_attempts")?.toIntOrNull() ?: 0
                 diag = "age=${kv(raw, "phase_age_s") ?: "?"}s attempts=${kv(raw, "restart_attempts") ?: "?"} connect=${kv(raw, "connect_attempts") ?: "?"} disc=${kv(raw, "disconnect_count") ?: "?"} recon=${kv(raw, "reconnect_count") ?: "?"} reason=${kv(raw, "last_disconnect_reason") ?: ""} next=${kv(raw, "next_restart_s") ?: "?"} err=${kv(raw, "error") ?: ""}"
             }
             if (phase in listOf("starting", "disconnected")) {
@@ -666,28 +741,18 @@ fun SessionHealthCard() {
             delay(2_000)
         }
     }
-    val label = startError ?: when (phase) {
-        "connected" -> "WhatsApp connected"
-        "checking" -> "Checking connection"
-        "pair-code-pending" -> "Pairing code waiting"
-        "stream-replaced" -> "Session replaced on another device"
-        "stream-error" -> "WhatsApp stream error"
-        "connect-failure" -> "WhatsApp connection failed"
-        "temporary-ban" -> "WhatsApp temporarily restricted"
-        "client-outdated" -> "WhatsApp client outdated"
-        "logged-out", "pair-code-error", "pair-code-expired", "pair-error", "error" -> "WhatsApp needs pairing"
-        "starting", "disconnected" -> "WhatsApp resuming…"
-        else -> "WhatsApp status unknown"
-    }
+    val connection = homeConnection(phase)
+    val label = startError ?: connection.label
     Surface(color = ObsidianCard, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, ObsidianBorder),
         modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(label, color = TextPrimary, fontWeight = FontWeight.Bold)
-            if ((phase in listOf("starting", "disconnected") && attempts >= 1) || phase in listOf("logged-out","pair-error","pair-code-error","pair-code-expired","connect-failure","error","not-started")) {
-                TextButton(onClick = { showPairing = true }) { Text("Link WhatsApp") }
+            connection.linkLabel?.let { action ->
+                TextButton(onClick = { showPairing = true }) { Text(action) }
             }
+            connection.recoveryHelp?.let { Text(it, color = TextSecondary) }
             val scope = rememberCoroutineScope()
-            TextButton(onClick = {
+            if (connection.canLogout) TextButton(onClick = {
                 scope.launch {
                     val ok = withContext(Dispatchers.IO) {
                         val r = nativeCall { WaSpike.nativeLogout() }
@@ -700,7 +765,7 @@ fun SessionHealthCard() {
                     if (ok) showPairing = true
                 }
             }) { Text("Logout / re-link") }
-            if (showPairing) RustPostDialog(emptyList(), { showPairing = false }, pairingOnly = true)
+            if (showPairing) RustPostDialog(emptyList(), { showPairing = false }, pairingOnly = true, onLinked = { showPairing = false })
             Text(
                 "Phase: $phase · $diag" + if (lastConnected != null) " · Last connected $lastConnected" else "",
                 color = TextSecondary, fontSize = 13.sp
@@ -708,6 +773,12 @@ fun SessionHealthCard() {
         }
     }
 }
+
+internal suspend fun resumeSavedSession(dbPath: String): NativeResult =
+    SessionStartGuard.run {
+        if (File(dbPath).length() > 0) nativeCall { WaSpike.nativeStart(dbPath, "") }
+        else NativeResult.Ok("ok")
+    }
 
 object SessionStartGuard {
     private val mutex = Mutex()
@@ -776,7 +847,7 @@ fun UpdateSettingsRow() {
                         val best = releases.filter { !it.second }.maxByOrNull { com.claristatus.app.domain.UpdateChecker.releaseNumber(it.first) ?: -1 }
                         val tag = best?.first ?: ""
                         val vc = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrNull()?.takeIf { it in 1 until Int.MAX_VALUE.toLong() }?.toInt()
-                        if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isNewer(tag, vc)) {
+                        if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isNewer(tag, vc, com.claristatus.app.domain.UpdateChecker.publishedVersionCode(best.third))) {
                             apkUrl = com.claristatus.app.domain.UpdateChecker.apkAssetUrl(best.third)
                             status = if (apkUrl != null) "Update available: $tag" else "Update found but download unavailable — try manual download"
                         } else status = if (best != null && vc != null && com.claristatus.app.domain.UpdateChecker.isValidTag(tag)) "Up to date" else "Update check failed — unrecognised release"

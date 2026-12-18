@@ -16,7 +16,7 @@ name: Android Emulator UI Check
 on:
   workflow_dispatch:
   push:
-    branches: [lucy/youtube-music]
+    branches: [lucy/youtube-music, lucy/music-picker-polish]
 
 jobs:
   emulator-ui-check:

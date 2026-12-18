@@ -44,6 +44,7 @@ internal class QuickPick(context: Context, val uri: Uri, val meta: VideoMetadata
         current = QuickEdit(meta.durationMs)
         lastTool = -1
     }
+    var caption by mutableStateOf("")
     var quality by mutableStateOf(QuickQuality.CLASSIC)
     var editing by mutableStateOf(false)
     var tool by mutableIntStateOf(0)

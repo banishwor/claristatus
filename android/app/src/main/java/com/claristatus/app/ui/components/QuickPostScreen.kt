@@ -238,7 +238,7 @@ private fun QuickPrepare(pick: QuickPick, edit: QuickEdit, fhd: Boolean, deliver
     val ready = parts
     if (ready != null && pick.active) {
         RustPostDialog(ready.map { RustPostPart(it.file, it.ms, it.width, it.height) }, close,
-            onDeliveredClose = delivered)
+            onDeliveredClose = delivered, quick = pick)
     } else QuickSheet(if (failed) "Couldn’t prepare video" else "Preparing video", close) {
         if (failed) {
             Text("$failure Your edits are still here. Nothing was posted.",

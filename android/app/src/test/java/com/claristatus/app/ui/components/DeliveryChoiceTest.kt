@@ -41,4 +41,20 @@ class DeliveryChoiceTest {
         assertTrue(videoSummary(Triple(1280,768,500L),1000000L).startsWith("HD"))
         assertFalse(videoSummary(null,0).contains("HD"))
     }
+
+    @Test fun statusRequiresConfirmedAllowList() {
+        assertEquals(2,confirmedAudience(true,false,"allow_list","2"))
+        assertNull(confirmedAudience(false,false,"allow_list","2"))
+        assertNull(confirmedAudience(true,true,"allow_list","2"))
+        assertNull(confirmedAudience(true,false,"deny_list","2"))
+        assertNull(confirmedAudience(true,false,"allow_list","0"))
+        assertNull(confirmedAudience(true,false,"allow_list","?"))
+    }
+
+    @Test fun retrySkipsConfirmedAndRespectsSinglePart() {
+        assertEquals(listOf(0,2),pendingParts(3,setOf(1),null))
+        assertEquals(listOf(2),pendingParts(3,setOf(1),2))
+        assertTrue(pendingParts(3,setOf(1),1).isEmpty())
+        assertTrue(pendingParts(3,emptySet(),3).isEmpty())
+    }
 }

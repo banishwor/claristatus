@@ -1,5 +1,7 @@
 # ClariStatus Roadmap
 
+- [ ] Delivery review follow-up from 32549cc — wire Quick Post, Post HD and Repost to caption review, remembered delivery choice and encrypted recipient suggestions. Pending exact-head CI, Friday and Sophi reviews and Bani phone proof.
+
 - [ ] [PR #92](https://github.com/banishwor/claristatus/pull/92) — Separate editable projects and conversions, shared caption review, account-scoped Send HD preferences and recipient confirmation. Pending review and phone verification.
 
 - [ ] [PR #92](https://github.com/banishwor/claristatus/pull/92) — Shared live music search and preview, waveform selection, cached playback and separate converted videos in Projects. Pending phone proof and review.

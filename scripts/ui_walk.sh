@@ -604,6 +604,19 @@ capture_settings() {
   fi
 }
 
+capture_projects() {
+  if tap_text "Projects"; then
+    sleep 2
+    shot "${1}_projects"; dumpwin "${1}_projects"
+    if tap_text "Converted videos"; then
+      sleep 2
+      shot "${1}_converted"; dumpwin "${1}_converted"
+    fi
+    back; sleep 2
+  fi
+}
+capture_projects 07d
+
 # ---- Settings tab (default font) ----
 capture_settings 07b_settings
 
@@ -670,6 +683,7 @@ if tap_text "View all"; then
 else
   log "ALL_TOOLS_FONT130=0 (View all not tappable at font130)"
 fi
+capture_projects 08e_font130
 capture_settings 08b_settings_font130
 walk_quick_edit 08d_quick_font130
 if grep -q "^QUICK_EDIT_04_quick=1 " "$LOG" && grep -q "^QUICK_EDIT_08d_quick_font130=1 " "$LOG"; then

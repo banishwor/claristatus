@@ -239,7 +239,7 @@ fun HomeScreen(
     tab: Int = 0,
     onTabChange: (Int) -> Unit = {},
     header: @Composable () -> Unit = {},
-    conversionTiles: @Composable (String) -> Unit = {},
+    conversionTiles: (@Composable (String) -> Unit)? = null,
     conversionNames: List<String> = emptyList(),
     homeBottom: @Composable () -> Unit = {},
     dashboard: (@Composable (newVideo: () -> Unit, photo: () -> Unit, tools: () -> Unit) -> Unit)? = null,
@@ -374,6 +374,7 @@ fun HomeScreen(
         when {
             managing != null -> managing = null
             searching -> searching = false
+            showingTrash -> showingTrash = false
             else -> onTabChange(0)
         }
     }
@@ -935,24 +936,22 @@ private fun ProjectsTab(
     showingTrash: Boolean,
     onShowTrash: (Boolean) -> Unit,
     onTrashMenu: (ProjectSummary) -> Unit,
-    conversionTiles: @Composable (String) -> Unit = {},
+    conversionTiles: (@Composable (String) -> Unit)? = null,
     conversionNames: List<String> = emptyList(),
 ) {
     var query by remember { mutableStateOf("") }
-    // All, Video and Photo, as the reference's chips sort its projects
-    var kind by remember { mutableIntStateOf(0) }
-    val shown = projects?.let { list ->
-        val sorted = when (kind) {
-            1 -> list.filter { !isPhoto(it) }
-            2 -> list.filter { isPhoto(it) }
-            else -> list
-        }
-        if (searching && query.isNotBlank()) sorted.filter { it.name.contains(query.trim(), ignoreCase = true) } else sorted
-    }
+    var converted by remember { mutableStateOf(false) }
+    val shown = projects?.filter { !searching || it.name.contains(query.trim(), true) }
+    val term = if (searching) query.trim() else ""
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (searching) {
+                if (showingTrash) {
+                    Box(Modifier.size(48.dp).clickable { onShowTrash(false) },contentAlignment=Alignment.Center) {
+                        Glyph(LucideIcons.ChevronLeft,Home.Ink,size=24.dp,description="Back")
+                    }
+                    Text("Trash",style=ink(22f,FontWeight.Bold))
+                } else if (searching) {
                     val focus = remember { FocusRequester() }
                     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
                     Row(
@@ -980,26 +979,40 @@ private fun ProjectsTab(
                     )
                 } else {
                     Text("Projects", style = ink(22f, FontWeight.Bold), modifier = Modifier.weight(1f))
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable { onSearching(true) }, contentAlignment = Alignment.Center) {
-                        Glyph(LucideIcons.Search, Home.Ink, size = 24.dp, description = "Search projects")
+                    if (managing == null) {
+                        Box(Modifier.size(48.dp).clickable { onSearching(true) }, contentAlignment = Alignment.Center) {
+                            Glyph(LucideIcons.Search, Home.Ink, size = 24.dp, description = "Search")
+                        }
+                        Box(Modifier.size(48.dp).clickable { onShowTrash(true) }, contentAlignment = Alignment.Center) {
+                            Glyph(LucideIcons.Trash2, Home.Ink, size = 23.dp, description = "Project trash")
+                        }
                     }
                 }
             }
-            // the shelves along the top, as the reference has its Local and Trash
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-                listOf("Local" to false, "Trash" to true).forEach { (label, isTrash) ->
-                    val on = showingTrash == isTrash
-                    Column(
-                        Modifier.clickable { onShowTrash(isTrash) }.padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(label, style = ink(15f, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) Home.Ink else Home.Muted))
-                        Spacer(Modifier.height(6.dp))
-                        Box(Modifier.size(28.dp, 2.dp).background(if (on) Home.Ink else Color.Transparent))
+            if (!showingTrash && conversionTiles != null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp)
+                    .background(Home.Field,RoundedCornerShape(26.dp)).padding(3.dp)) {
+                    listOf("Projects","Converted videos").forEachIndexed { i,label ->
+                        val selected = converted == (i == 1)
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
+                            .background(if (selected) Home.Ink else Color.Transparent)
+                            .clickable { onManaging(null); converted = i == 1 }
+                            .heightIn(min=48.dp).padding(horizontal=4.dp,vertical=6.dp), contentAlignment=Alignment.Center) {
+                            Text(label,style=ink(14f,FontWeight.SemiBold,if (selected) Home.Background else Home.Ink),
+                                textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        }
                     }
                 }
+                if (converted) {
+                    val total = conversionNames.count { it.contains(term,true) }
+                    Text("$total " + if (total == 1) "video" else "videos", style=ink(16f,FontWeight.SemiBold),
+                        modifier=Modifier.padding(16.dp))
+                    if (total == 0) Text(if (term.isBlank()) "Converted videos will appear here." else "No matching videos",
+                        style=ink(15f,color=Home.Muted),modifier=Modifier.padding(16.dp))
+                    else conversionTiles(term)
+                    return@Column
+                }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Home.Hairline))
             if (showingTrash) {
                 Text(
                     "Projects here are deleted for good after 30 days.",
@@ -1019,16 +1032,6 @@ private fun ProjectsTab(
                 return@Column
             }
             if (!projects.isNullOrEmpty()) {
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("All", "Video", "Photo").forEachIndexed { i, name ->
-                        Box(
-                            Modifier.height(34.dp).clip(RoundedCornerShape(8.dp))
-                                .border(if (i == kind) 1.5.dp else 1.dp, if (i == kind) Home.Ink else Home.Hairline, RoundedCornerShape(8.dp))
-                                .clickable { kind = i }.padding(horizontal = 18.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { Text(name, style = ink(14f, if (i == kind) FontWeight.Medium else FontWeight.Normal)) }
-                    }
-                }
                 val count = shown?.size ?: projects.size
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("$count project${if (count == 1) "" else "s"}", style = ink(16f, FontWeight.Medium), modifier = Modifier.weight(1f))
@@ -1039,19 +1042,13 @@ private fun ProjectsTab(
                     )
                 }
             }
-            val showConversions = managing == null && conversionNames.isNotEmpty() && (kind != 2 || projects.isNullOrEmpty()) &&
-                (!searching || query.isBlank() || conversionNames.any { it.contains(query.trim(), ignoreCase = true) })
-            if (showConversions) {
-                conversionTiles(if (searching) query.trim() else "")
-            }
             when {
                 shown == null -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Palette.Accent, modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
                 }
-                shown.isEmpty() && !showConversions -> Box(Modifier.fillMaxWidth().padding(top = 96.dp), contentAlignment = Alignment.Center) {
+                shown.isEmpty() -> Box(Modifier.fillMaxWidth().padding(top = 96.dp), contentAlignment = Alignment.Center) {
                     Text(if (searching && query.isNotBlank()) "No projects found" else "No projects yet", style = ink(14f, color = Home.Muted))
                 }
-                shown.isEmpty() -> Unit
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
                     items(shown, key = { it.path }) { p ->
                         ProjectRow(
@@ -1067,7 +1064,7 @@ private fun ProjectsTab(
                 }
             }
         }
-        if (managing == null && !showingTrash) {
+        if (!converted && managing == null && !showingTrash) {
             Row(
                 Modifier
                     .align(Alignment.BottomEnd)

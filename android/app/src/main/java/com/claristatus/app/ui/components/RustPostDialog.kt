@@ -1,6 +1,8 @@
 package com.claristatus.app.ui.components
 
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -76,7 +78,9 @@ fun RustPostDialog(
     parts: List<RustPostPart>,
     onDismiss: () -> Unit,
     pairingOnly: Boolean = false,
-    onDeliveredClose: (() -> Unit)? = null
+    onDeliveredClose: (() -> Unit)? = null,
+    dark: Boolean = false,
+    valid: () -> Boolean = { true }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -95,20 +99,6 @@ fun RustPostDialog(
     var pairCode by remember { mutableStateOf("") }
     var stateRaw by remember { mutableStateOf("") }
     var audienceRaw by remember { mutableStateOf("") }
-    var posting by remember { mutableStateOf(false) }
-    var results by remember { mutableStateOf<List<String>>(emptyList()) }
-    // Parts that already landed this dialog session. Retry resumes from
-    // the first unposted part; posted parts are never re-sent (duplicate
-    // statuses). Remember-only: rotation loses it, known limitation.
-    var postedParts by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    var contacts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    var showContacts by remember { mutableStateOf(false) }
-    var contactQuery by remember { mutableStateOf("") }
-    var manualNumber by remember { mutableStateOf("+91") }
-    var manualError by remember { mutableStateOf<String?>(null) }
-    var confirmContact by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var sentToContact by remember { mutableStateOf<Map<String, Set<Int>>>(emptyMap()) }
-
     fun apply(result: NativeResult, onOk: (String) -> Unit) {
         when (result) {
             is NativeResult.Ok -> onOk(result.value)
@@ -148,13 +138,18 @@ fun RustPostDialog(
     val failClosed = kv(audienceRaw, "fail_closed") != "false"
     val audienceMode = kv(audienceRaw, "audience_mode") ?: "unknown"
     val audienceCount = kv(audienceRaw, "audience_user_count") ?: "?"
-    val allPosted = parts.isNotEmpty() && postedParts.size >= parts.size
-    val canPost = !libMissing && !posting && connected &&
-        audienceObserved && !failClosed && !allPosted
-
-    val closeDialog = if (allPosted || sentToContact.values.any { it.isNotEmpty() && it.size == parts.size })
-        onDeliveredClose ?: onDismiss else onDismiss
-    Dialog(onDismissRequest = { if (!posting) closeDialog() }) {
+    LaunchedEffect(phase) {
+        if (phase == "logged-out") withContext(Dispatchers.IO) { DeliveryMemory.clear(context) }
+    }
+    var opened by remember { mutableStateOf(false) }
+    if (!pairingOnly && parts.isNotEmpty() && (opened || connected)) {
+        LaunchedEffect(Unit) { opened = true }
+        DeliveryReview(parts,dark,connected && !libMissing,
+            audienceCount.toIntOrNull()?.takeIf { audienceObserved && !failClosed && audienceMode == "allow_list" && it > 0 },
+            onDismiss,onDeliveredClose ?: onDismiss,valid)
+        return
+    }
+    Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = ObsidianSurface,
@@ -223,6 +218,7 @@ fun RustPostDialog(
                             prefs.edit().putString("phone", phone).apply()
                             scope.launch {
                                 apply(withContext(Dispatchers.IO) {
+                                    DeliveryMemory.clear(context)
                                     SessionStartGuard.run { nativeCall { WaSpike.nativeStart(dbPath, phone) } }
                                 }) { startResult = it }
                             }
@@ -258,152 +254,10 @@ fun RustPostDialog(
                         MonoText("start: $startResult")
                     }
                 } else {
-                    // Connected: audience guard, fail-closed, counts only.
-                    Text(
-                        "Connected. Audience: $audienceMode, $audienceCount people",
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (!audienceObserved || failClosed) {
-                        Text(
-                            "Audience not confirmed yet — posting stays " +
-                                "blocked until it is (fail-closed).",
-                            color = WarningYellow,
-                            fontSize = 13.sp
-                        )
-                    }
-                    if (!pairingOnly) {
-                    Button(
-                        onClick = {
-                            posting = true
-                            scope.launch {
-                                val out = results.toMutableList()
-                                // Sequential, in part order, resuming from
-                                // the first unposted part; stop at the
-                                // first failure. Posted parts are skipped
-                                // so a retry never duplicates one that
-                                // already landed.
-                                for ((index, part) in parts.withIndex()) {
-                                    if (index in postedParts) continue
-                                    val evidence = postPart(context, part)
-                                    out += "Part ${index + 1}/${parts.size}: $evidence"
-                                    results = out.toList()
-                                    if (evidence.startsWith("error")) break
-                                    postedParts = postedParts + index
-                                }
-                                posting = false
-                            }
-                        },
-                        enabled = canPost,
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = ObsidianBackground
-                        )
-                    ) {
-                        Text(
-                            when {
-                                posting -> "Posting…"
-                                allPosted -> "Posted"
-                                postedParts.isNotEmpty() ->
-                                    "Resume posting (part ${postedParts.size + 1}/${parts.size})"
-                                else -> "Post to Status"
-                            },
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    // Send HD to a synced contact (same file, no re-encode).
-                    TextButton(
-                        onClick = {
-                            showContacts = !showContacts
-                            if (showContacts) scope.launch {
-                                val raw = withContext(Dispatchers.IO) {
-                                    nativeCall { WaSpike.nativeContacts() }
-                                }
-                                contacts = when (raw) {
-                                    is NativeResult.Ok -> parseContacts(raw.value)
-                                    else -> emptyList()
-                                }
-                            }
-                        },
-                        enabled = !posting,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Send HD to contact", color = TextPrimary) }
-                    if (showContacts) {
-                        if (contacts.isEmpty()) {
-                            Text(
-                                "No synced contacts yet — type a number below or wait for sync.",
-                                color = WarningYellow, fontSize = 13.sp
-                            )
-                        }
-                        Text("${contacts.size} synced contacts", color = TextSecondary, fontSize = 12.sp)
-                        OutlinedTextField(value = contactQuery, onValueChange = { contactQuery = it },
-                            label = { Text("Search contacts") }, singleLine = true,
-                            modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = manualNumber, onValueChange = { manualNumber = it; manualError = null; confirmContact = null },
-                            label = { Text("Or type number with country code") }, singleLine = true,
-                            modifier = Modifier.fillMaxWidth())
-                        TextButton(onClick = {
-                            val n = com.claristatus.app.domain.PhoneNormaliser.normalise(manualNumber)
-                            if (n is com.claristatus.app.domain.NormalisedPhone.Ok) {
-                                scope.launch {
-                                    val h = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeRegisterManualContact(n.e164Digits) } }
-                                    if (h is NativeResult.Ok && !h.value.startsWith("error") && (com.claristatus.app.domain.PhoneNormaliser.normalise(manualNumber) as? com.claristatus.app.domain.NormalisedPhone.Ok)?.e164Digits == n.e164Digits) confirmContact = h.value to n.e164Digits
-                                    else if ((com.claristatus.app.domain.PhoneNormaliser.normalise(manualNumber) as? com.claristatus.app.domain.NormalisedPhone.Ok)?.e164Digits == n.e164Digits) manualError = "Could not register number — check connection"
-                                }
-                            } else manualError = "Invalid number — include country code"
-                        }, enabled = !posting, modifier = Modifier.fillMaxWidth()) { Text("Use typed number", color = TextPrimary) }
-                        manualError?.let { Text(it, color = ErrorRed, fontSize = 13.sp) }
-                        contacts.filter { it.second.contains(contactQuery, ignoreCase = true) }.forEach { contact ->
-                            TextButton(
-                                onClick = { confirmContact = contact },
-                                enabled = !posting,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(contact.second, color = TextPrimary) }
-                        }
-                    }
-                    confirmContact?.let { contact ->
-                        Text(
-                            "Send HD to ${contact.second}?",
-                            color = TextPrimary, fontWeight = FontWeight.Bold
-                        )
-                        Button(
-                            onClick = {
-                                posting = true
-                                scope.launch {
-                                    val out = results.toMutableList()
-                                    val already = sentToContact[contact.first] ?: emptySet()
-                                    for ((index, part) in parts.withIndex()) {
-                                        if (index in already) continue
-                                        val evidence = sendPartToContact(context, part, contact.first)
-                                        out += "Part ${index + 1}/${parts.size} to ${contact.second}: $evidence"
-                                        results = out.toList()
-                                        if (evidence.startsWith("error")) break
-                                        sentToContact = sentToContact +
-                                            (contact.first to ((sentToContact[contact.first] ?: emptySet()) + index))
-                                    }
-                                    posting = false
-                                    confirmContact = null
-                                }
-                            },
-                            enabled = !posting,
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldPrimary,
-                                contentColor = ObsidianBackground
-                            )
-                        ) { Text("Confirm send", fontWeight = FontWeight.Bold) }
-                    }
-                    }
+                    Text("WhatsApp connected", color=TextPrimary)
                 }
-
-                results.forEach { MonoText(it) }
-
                 TextButton(
-                    onClick = closeDialog,
-                    enabled = !posting,
+                    onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Close", color = TextSecondary) }
             }
@@ -428,9 +282,9 @@ private fun MonoText(text: String) {
  * extract a size-capped JPEG thumbnail, then the blocking native call.
  * Returns the native evidence string, or "error: ..." — never throws.
  */
-private suspend fun postPart(
+internal suspend fun postPart(
     context: Context,
-    part: RustPostPart
+    part: RustPostPart, caption: String
 ): String {
     val thumbFile = File(context.cacheDir, "rust-post-thumb.jpg")
     val thumbOk = writeThumbnail(context, part.file, thumbFile)
@@ -450,7 +304,7 @@ private suspend fun postPart(
                 part.file.absolutePath,
                 thumbFile.absolutePath,
                 durationS,
-                "",
+                caption,
                 width,
                 height
             )
@@ -463,8 +317,8 @@ private suspend fun postPart(
     }
 }
 
-private suspend fun sendPartToContact(
-    context: Context, part: RustPostPart, handle: String
+internal suspend fun sendPartToContact(
+    context: Context, part: RustPostPart, handle: String, caption: String
 ): String {
     val thumbFile = File(context.cacheDir, "rust-post-thumb.jpg")
     if (!writeThumbnail(context, part.file, thumbFile)) {
@@ -479,7 +333,7 @@ private suspend fun sendPartToContact(
         nativeCall {
             WaSpike.nativeSendVideoToContact(
                 handle, part.file.absolutePath, thumbFile.absolutePath,
-                durationS, "", width, height
+                durationS, caption, width, height
             )
         }
     }
@@ -491,7 +345,7 @@ private suspend fun sendPartToContact(
 }
 
 /** (width, height, durationMs) from the converted file, or null. */
-private suspend fun probeVideo(file: File): Triple<Int, Int, Long>? =
+internal suspend fun probeVideo(file: File): Triple<Int, Int, Long>? =
     withContext(Dispatchers.IO) {
         val retriever = MediaMetadataRetriever()
         try {
@@ -690,6 +544,7 @@ fun SessionHealthCard() {
             TextButton(onClick = {
                 scope.launch {
                     val ok = withContext(Dispatchers.IO) {
+                        DeliveryMemory.clear(context)
                         val r = nativeCall { WaSpike.nativeLogout() }
                         val deleted = listOf("", "-wal", "-shm", "-journal").all {
                             val f = java.io.File(dbPath + it); !f.exists() || f.delete()
@@ -793,33 +648,40 @@ fun ConversionTiles(
     var repost by remember { mutableStateOf<com.claristatus.app.domain.RecentProject?>(null) }
     var deleting by remember { mutableStateOf<com.claristatus.app.domain.RecentProject?>(null) }
     if (items.isEmpty()) return
-    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        item { Text("Converted videos", color = Color(0xff191b20), fontWeight = FontWeight.Bold) }
-        items.filter { query.isBlank() || it.label.contains(query, ignoreCase = true) }.forEach { copy ->
-            item(key = copy.id) {
-                val thumb by produceState<Bitmap?>(null, copy.convertedPath) {
-                    value = ThumbnailExtractor.extractFrame(context, Uri.fromFile(File(copy.convertedPath)), 0L, 160, 160)
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=16.dp)) {
+        items.filter { it.label.contains(query,true) }.forEach { copy ->
+            item(key=copy.id) {
+                val file = remember(copy) { File(copy.convertedPath) }
+                val thumb by produceState<Bitmap?>(null,copy.convertedPath) {
+                    value = runCatching { ThumbnailExtractor.extractFrame(context,Uri.fromFile(file),0L,320,240) }.getOrNull()
                 }
-                Box(
-                    Modifier.size(76.dp, 70.dp).clip(RoundedCornerShape(6.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFF27B9D9), Color(0xFF8B7CF2))))
-                        .combinedClickable(onClick = { repost = copy }, onLongClick = { deleting = copy })
-                ) {
-                    thumb?.let {
-                        Image(it.asImageBitmap(), contentDescription = null,
-                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                val info by produceState<Triple<Int,Int,Long>?>(null,file) { value = probeVideo(file) }
+                Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.width(104.dp).height(88.dp).clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xff25282c)).clickable { repost = copy }) {
+                        thumb?.let { Image(it.asImageBitmap(),"Preview video",Modifier.fillMaxSize(),contentScale=ContentScale.Crop) }
+                        info?.let {
+                            Text(clockLabel(it.third*1000),color=Color.White,fontSize=12.sp,
+                                modifier=Modifier.align(Alignment.BottomEnd).padding(5.dp)
+                                    .background(Color(0xb3000000),RoundedCornerShape(5.dp)).padding(3.dp))
+                        }
                     }
-                    Column(
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB3000000))))
-                            .padding(horizontal = 5.dp, vertical = 3.dp)
-                    ) {
-                        Text(copy.label, color = Color.White, fontSize = 10.sp, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis)
-                        Text("Repost", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Column(Modifier.weight(1f).padding(start=12.dp)) {
+                        Text(copy.label,color=Color(0xff191b20),fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(videoSummary(info,copy.sizeBytes ?: file.length()),color=Color(0xff62666e),fontSize=13.sp)
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Button(onClick={ repost=copy },modifier=Modifier.weight(1f).heightIn(min=48.dp),
+                                contentPadding=PaddingValues(6.dp),shape=RoundedCornerShape(14.dp),
+                                colors=ButtonDefaults.buttonColors(containerColor=Color(0xffb7f7d5),contentColor=Color.Black)) {
+                                Text("Repost")
+                            }
+                            IconButton(onClick={ deleting=copy }) {
+                                Icon(Icons.Default.Delete,"Delete converted video",tint=Color(0xffca2626))
+                            }
+                        }
                     }
                 }
+                HorizontalDivider(color=Color(0xffeeeeee))
             }
         }
     }

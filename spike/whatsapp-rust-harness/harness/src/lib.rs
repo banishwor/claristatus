@@ -1068,3 +1068,42 @@ pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeRegisterManualCo
     shared.contact_handles.insert(h.clone(), jid);
     jstr(&mut env, &h)
 }
+
+/// Stable references are scoped to the installation and paired account.
+/// They are NOT send handles. Only a handle in the current native map can send.
+#[no_mangle]
+pub extern "system" fn Java_com_claristatus_spike_WaSpike_nativeDeliveryDirectory(
+    mut env: JNIEnv, _c: JClass, salt: JString,
+) -> jstring {
+    let salt = get_string(&mut env, &salt);
+    if salt.len() != 64 { return jstr(&mut env, ""); }
+    let guard = state().lock().unwrap();
+    let Some(st) = guard.as_ref() else { return jstr(&mut env, ""); };
+    let Some(pn) = st.client.as_ref().and_then(|c| c.pn()) else { return jstr(&mut env, ""); };
+    let mut shared = st.shared.lock().unwrap();
+    if shared.effective_phase() != "connected" { return jstr(&mut env, ""); }
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, salt.as_bytes());
+    let tag = |value: &str| hex(ring::hmac::sign(&key, value.as_bytes()).as_ref());
+    let account = tag(&format!("owner:{pn}"));
+    let mut rows = vec![account.clone()];
+    let live: HashSet<String> = shared.contacts.keys().cloned().collect();
+    shared.contact_handles.retain(|_, jid| live.contains(jid));
+    let reverse: std::collections::HashMap<_, _> = shared.contact_handles.iter()
+        .map(|(handle, jid)| (jid.clone(), handle.clone())).collect();
+    for (jid, name) in shared.contacts.clone() {
+        let handle = reverse.get(&jid).cloned().unwrap_or_else(|| {
+            let mut h = random_handle();
+            while shared.contact_handles.contains_key(&h) { h = random_handle(); }
+            shared.contact_handles.insert(h.clone(), jid.clone());
+            h
+        });
+        let token = tag(&format!("{account}:{jid}"));
+        let digits = jid.strip_suffix("@s.whatsapp.net").unwrap_or("");
+        let tail = if digits.len() >= 7 && digits.bytes().all(|b| b.is_ascii_digit()) {
+            &digits[digits.len()-4..]
+        } else { "" };
+        let label = if name == digits || name.contains('@') { "Contact" } else { &name };
+        rows.push(format!("{}\t{}\t{}\t{}", token, handle, tail, label.replace(['\t','\r','\n'], " ")));
+    }
+    jstr(&mut env, &rows.join("\n"))
+}

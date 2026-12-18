@@ -62,6 +62,7 @@ object WaSpike {
      */
     /** Lines "handle\tDisplay Name"; opaque handles only, no JIDs. */
     external fun nativeContacts(): String
+    external fun nativeDeliveryDirectory(salt: String): String
     external fun nativeRegisterManualContact(e164Digits: String): String
     external fun nativeSendVideoToContact(
         handle: String, path: String, thumbPath: String, durationS: Int,

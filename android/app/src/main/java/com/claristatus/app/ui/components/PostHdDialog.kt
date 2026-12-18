@@ -45,7 +45,7 @@ internal fun PostHdDialog(session: MobileSession, close: () -> Unit) {
         onDispose { result?.forEach { it.file.delete() } }
     }
     result?.let { parts ->
-        RustPostDialog(parts.map { RustPostPart(it.file, it.ms, it.width, it.height) }, close)
+        RustPostDialog(parts.map { RustPostPart(it.file, it.ms, it.width, it.height) }, close, dark=true)
         return
     }
 

@@ -160,8 +160,7 @@ class MainActivity : ComponentActivity() {
                 val isCompanionSendInFlight by viewModel.isCompanionSendInFlight.collectAsState()
                 val companionSendUiState by viewModel.companionSendUiState.collectAsState()
                 val companionSentFileKeys by viewModel.companionSentFileKeys.collectAsState()
-                // Combined build: parts queued for on-phone Rust posting.
-                var rustPostParts by remember { mutableStateOf<List<RustPostPart>?>(null) }
+
 
                 var requestedTool by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
                 val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -677,65 +676,25 @@ class MainActivity : ComponentActivity() {
                                     onCancel = { viewModel.cancelCompression() }
                                 )
                             }
-                            is TranscodeState.BatchSuccess -> {
-                                BatchExportSuccessDialog(
-                                    batchState = state,
-                                    onShareSinglePart = { file -> viewModel.shareSinglePart(context, file) },
-                                    onSendViaCompanion = { segment ->
-                                        segment.outputFile?.let { file ->
-                                            viewModel.openCompanionSendDialog(
-                                                file = file,
-                                                initialIp = com.claristatus.app.domain.CompanionClient.getServerIp(context),
-                                                initialPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context),
-                                                partIndex = segment.partIndex,
-                                                totalParts = segment.totalParts
-                                            )
-                                        }
-                                    },
-                                    isPartSent = { file -> viewModel.companionFileKey(file) in companionSentFileKeys },
-                                    onPostAllViaRust = {
-                                        val (w, h) = com.claristatus.app.domain.TargetConfigResolver
-                                            .calculateTargetDimensions(0, 0, state.preset.maxEdge)
-                                        rustPostParts = state.completedParts
-                                            .mapNotNull { segment ->
-                                                segment.outputFile?.let { file ->
-                                                    RustPostPart(file, segment.trimRange.durationMs, w, h)
-                                                }
-                                            }
-                                    },
-                                    onPostPartViaRust = { segment ->
-                                        segment.outputFile?.let { file ->
-                                            val (w, h) = com.claristatus.app.domain.TargetConfigResolver
-                                                .calculateTargetDimensions(0, 0, state.preset.maxEdge)
-                                            rustPostParts = listOf(
-                                                RustPostPart(file, segment.trimRange.durationMs, w, h)
-                                            )
-                                        }
-                                    },
-                                    onDone = { viewModel.reset() }
-                                )
-                            }
-                            is TranscodeState.Success -> {
-                                ExportSuccessDialog(
-                                    successState = state,
-                                    originalSizeBytes = metadata?.fileSizeBytes ?: 0L,
-                                    onShare = { viewModel.shareSinglePart(context, state.outputFile) },
-                                    onSendViaCompanion = {
-                                        viewModel.openCompanionSendDialog(
-                                            file = state.outputFile,
-                                            initialIp = com.claristatus.app.domain.CompanionClient.getServerIp(context),
-                                            initialPhone = com.claristatus.app.domain.CompanionClient.getPhoneNumber(context)
-                                        )
-                                    },
-                                    onPostViaRust = {
-                                        val (w, h) = com.claristatus.app.domain.TargetConfigResolver
-                                            .calculateTargetDimensions(0, 0, state.preset.maxEdge)
-                                        rustPostParts = listOf(
-                                            RustPostPart(state.outputFile, state.durationMs, w, h)
-                                        )
-                                    },
-                                    onDone = { viewModel.reset() }
-                                )
+                            is TranscodeState.BatchSuccess, is TranscodeState.Success -> {
+                                val parts = remember(state) {
+                                    when (state) {
+                                        is TranscodeState.BatchSuccess -> state.completedParts.mapNotNull { segment ->
+                                            segment.outputFile?.let { RustPostPart(it,segment.trimRange.durationMs,0,0) }
+                                        }.takeIf { it.size == state.completedParts.size }.orEmpty()
+                                        is TranscodeState.Success -> listOf(RustPostPart(state.outputFile,state.durationMs,0,0))
+                                        else -> emptyList()
+                                    }
+                                }
+                                if (parts.isEmpty()) AlertDialog(onDismissRequest={ viewModel.cancelCompression() },
+                                    title={ Text("Missing video part") },text={ Text("Prepare the video again.") },
+                                    confirmButton={ TextButton(onClick={ viewModel.cancelCompression() }) { Text("Back") } })
+                                else key(state) {
+                                    val originalPick = quickPick
+                                    RustPostDialog(parts, { viewModel.cancelCompression() },
+                                        onDeliveredClose={ viewModel.reset() },
+                                        valid={ originalPick == null || (originalPick.active && viewModel.quick.value === originalPick) })
+                                }
                             }
                             is TranscodeState.Error -> {
                                 // Themed like the other dialogs (A5), with a
@@ -782,13 +741,6 @@ class MainActivity : ComponentActivity() {
                 // ViewModel state, not from the success dialogs, so
                 // rotation mid-send recreates it onto the in-flight
                 // send with its outcome still to come.
-                rustPostParts?.let { parts ->
-                    RustPostDialog(
-                        parts = parts,
-                        onDismiss = { rustPostParts = null }
-                    )
-                }
-
                 companionSendUiState?.let { sendState ->
                     CompanionSendDialog(
                         state = sendState,

@@ -7,7 +7,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Warning
@@ -30,9 +29,6 @@ fun ExportSuccessDialog(
     successState: TranscodeState.Success,
     originalSizeBytes: Long,
     onShare: () -> Unit,
-    // Opens the companion send dialog, whose state lives in the
-    // ViewModel so it survives rotation (UI pack B1).
-    onSendViaCompanion: () -> Unit,
     // Combined build: post directly via the on-phone Rust core.
     onPostViaRust: () -> Unit,
     onDone: () -> Unit
@@ -199,47 +195,6 @@ fun ExportSuccessDialog(
                     Text(text = "Post to WhatsApp Status (on-phone)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
 
-                // Demoted routes (Bani, 12 Dec 2026): PC Companion / share stay
-                // reachable as secondary actions, not primary.
-                if (is1080pAvailable) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = onSendViaCompanion,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ObsidianCard,
-                                contentColor = TextSecondary
-                            )
-                        ) {
-                            Icon(imageVector = Icons.Default.Computer, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = stringResource(R.string.quality_1080p), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        }
-
-                        Button(
-                            onClick = { show720pPrompt = true },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ObsidianCard,
-                                contentColor = TextSecondary
-                            )
-                        ) {
-                            Icon(imageVector = Icons.Default.Smartphone, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = stringResource(R.string.quality_720p), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        }
-                    }
-                } else {
-                    // Only 720p (1080p removed when 60s is selected)
                     Button(
                         onClick = { show720pPrompt = true },
                         modifier = Modifier
@@ -255,7 +210,6 @@ fun ExportSuccessDialog(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(text = stringResource(R.string.quality_720p), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
-                }
 
                 // Compress Another Button
                 TextButton(

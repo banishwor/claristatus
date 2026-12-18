@@ -16,10 +16,7 @@ val ObsidianBorder = Color(0xFF2D3C55)
 val TextPrimary = Color(0xFFF1F5F9)
 val TextSecondary = Color(0xFF94A3B8)
 
-// Warning amber (Material Amber 500) for the "PC not found" state in
-// CompanionSendDialog. Referenced at CompanionSendDialog.kt:208 but
-// never defined on main — the app did not compile without it (UI
-// pack A1).
+// Warning amber (Material Amber 500).
 val WarningYellow = Color(0xFFFFC107)
 val ErrorRed = Color(0xFFFF5252)
 val SuccessGreen = Color(0xFF00E676)

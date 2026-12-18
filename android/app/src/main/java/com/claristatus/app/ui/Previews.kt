@@ -9,13 +9,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.claristatus.app.EmptyPickerScreen
 import com.claristatus.app.data.model.SplitSegment
 import com.claristatus.app.data.model.TrimRange
-import com.claristatus.app.domain.DiscoveredCompanion
-import com.claristatus.app.ui.components.CompanionSendDialog
 import com.claristatus.app.ui.components.PureStatusEditorCard
 import com.claristatus.app.ui.components.TranscodeProgressDialog
 import com.claristatus.app.ui.theme.ClariStatusTheme
 import com.claristatus.app.ui.theme.ObsidianBackground
-import java.io.File
 
 /**
  * Compile-only previews for the main screens (UI pack C7), so layout
@@ -72,34 +69,6 @@ private fun TranscodeProgressPreview() {
             currentPart = 2,
             totalParts = 3,
             onCancel = {}
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun CompanionSendPreview() {
-    ClariStatusTheme {
-        CompanionSendDialog(
-            state = CompanionSendUiState(
-                file = File("preview.mp4"),
-                serverIp = "192.168.1.5",
-                phoneNumber = "919876543210",
-                isSearchingCompanion = false,
-                discoveredPc = DiscoveredCompanion(
-                    ip = "192.168.1.5",
-                    name = "Preview PC",
-                    port = 3000,
-                    isWhatsAppConnected = true
-                )
-            ),
-            onServerIpChange = {},
-            onPhoneNumberChange = {},
-            onToggleManualIp = {},
-            onToggleHotspotHelp = {},
-            onScanAgain = {},
-            onSend = {},
-            onDismiss = {}
         )
     }
 }

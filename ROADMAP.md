@@ -124,3 +124,5 @@ flowchart LR
 - Friday: verification + scoped builder; PR #78/#87 rebases done 2026-12-17, PR #84 docs rebased on `32c9f97` awaiting formal approval (Friday authored, cannot self-approve).
 - Sophi: Android builder; PR #87 fixes, Lucy YouTube spike review.
 - Lucy: Quick Post basic edit shipped r19; PR #87 review/caption, PR #78 connection state.
+
+- [x] sophi/hide-pc-companion merged queue tick (2026-12-18)

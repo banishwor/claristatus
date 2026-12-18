@@ -76,7 +76,8 @@ internal fun RustPostDialog(
     pairingOnly: Boolean = false,
     onDeliveredClose: (() -> Unit)? = null,
     quick: com.claristatus.app.ui.QuickPick? = null,
-    onLinked: () -> Unit = {}
+    onLinked: () -> Unit = {},
+    dark: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

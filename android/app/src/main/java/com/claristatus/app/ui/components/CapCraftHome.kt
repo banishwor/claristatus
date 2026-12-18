@@ -152,7 +152,6 @@ fun CapCraftHome(
                             onTabChange = { tab = it },
                             header = header,
                             conversionTiles = { ConversionTiles() },
-                            hasConversions = rememberHasConversions(),
                             homeBottom = quickPost,
                             settingsAccount = {
                                 AccountSettingsRows(

@@ -43,7 +43,6 @@ internal fun videoSummary(info: Triple<Int,Int,Long>?, bytes: Long): String {
     return listOfNotNull(format,"%.1f MB".format(bytes/1e6)).joinToString(" · ")
 }
 
-internal fun captionForPart(text: String,index: Int) = if (index == 0) text.trim() else ""
 
 @Composable
 internal fun DeliveryReview(

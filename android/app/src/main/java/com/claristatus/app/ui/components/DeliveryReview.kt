@@ -201,7 +201,7 @@ internal fun DeliveryReview(
                                             focusedIndicatorColor=Color.Transparent,unfocusedIndicatorColor=Color.Transparent,
                                             focusedContainerColor=ink.copy(alpha=.07f),unfocusedContainerColor=ink.copy(alpha=.07f)))
                                     if (parts.size>1) Text("Caption appears on the first part only.",fontSize=13.sp)
-                                    Row(verticalAlignment=Alignment.CenterVertically) {
+                                    if (!direct) Row(verticalAlignment=Alignment.CenterVertically) {
                                         Icon(Icons.Default.Visibility,null)
                                         Text("Status audience",Modifier.weight(1f).padding(8.dp))
                                         Text(when (audience) {
@@ -223,7 +223,7 @@ internal fun DeliveryReview(
                                         Text("Reconnect WhatsApp to continue.")
                                         TextButton(onClick={refresh++}) { Text("Retry") }
                                     } else if (fetching) Text("Checking account…")
-                                    else if (audience == null) Text("Status posting is paused until WhatsApp confirms the audience.",fontSize=13.sp)
+                                    else if (!direct && audience == null) Text("Status posting is paused until WhatsApp confirms the audience.",fontSize=13.sp)
                                 }
                                 Spacer(Modifier.height(4.dp))
                             }

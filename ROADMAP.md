@@ -125,4 +125,5 @@ flowchart LR
 - Sophi: Android builder; PR #87 fixes, Lucy YouTube spike review.
 - Lucy: Quick Post basic edit shipped r19; PR #87 review/caption, PR #78 connection state.
 
+- [x] sophi/r8-icons-prep merged queue tick (2026-12-18)
 - [x] sophi/hide-pc-companion merged queue tick (2026-12-18)

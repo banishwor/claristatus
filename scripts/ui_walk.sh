@@ -802,7 +802,17 @@ delivery_capture() {
   if [ "$mode" = quick ]; then
     tap_text "Send HD to contact" || exit 1
     require_ui "Review recipient"
+    sleep 1
     shot "${prefix}_recipient"; dumpwin "${prefix}_recipient"
+  elif [ "$mode" = editor ]; then
+    tap_text "Send HD to contact" || exit 1
+    require_ui "Example contact"
+    tap_text "Example contact" || exit 1
+    require_ui "Confirm send HD"
+    sleep 1
+    shot "${prefix}_confirm"; dumpwin "${prefix}_confirm"
+    tap_text "Remove recipient" || exit 1
+    require_ui "Choose recipient"
   fi
 }
 delivery_capture quick 10_font130

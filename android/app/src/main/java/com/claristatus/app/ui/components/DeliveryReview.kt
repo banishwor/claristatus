@@ -10,12 +10,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -90,7 +96,9 @@ internal fun DeliveryReview(
         directory = null
         if (connected) {
             val data = if (walk) {
-                Directory("fixture", emptyList()) to DeliveryChoice("fixture")
+                // Synthetic reference cannot resolve to a native handle. No persistence or send in this build.
+                val examples = if (dark) listOf(Recipient("sample","Example contact")) else emptyList()
+                Directory("fixture",examples) to DeliveryChoice("fixture")
             } else withContext(Dispatchers.IO) {
                 runCatching {
                     DeliveryMemory.directory(context)?.let { it to DeliveryMemory.read(context,it.owner) }
@@ -109,10 +117,11 @@ internal fun DeliveryReview(
         fetching = false
     }
     fun change(next: DeliveryChoice) {
-        if (saving || busy || sent > 0 || walk) return
+        if (saving || busy || sent > 0) return
         choice = next
         failed = false
         notice = ""
+        if (walk) return
         saving = true
         scope.launch {
             try {
@@ -179,6 +188,15 @@ internal fun DeliveryReview(
         }
     }
     Dialog(onDismissRequest=::back,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
+        val view = LocalView.current
+        SideEffect {
+            (view.parent as? DialogWindowProvider)?.window?.let { window ->
+                WindowCompat.getInsetsController(window,view).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+        }
         MaterialTheme(colorScheme=theme) {
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter) {
                 val sheet = dark && !picking && LocalConfiguration.current.screenHeightDp > 440
@@ -195,10 +213,13 @@ internal fun DeliveryReview(
                                 complete -> if (direct) "Sent in HD" else "Posted to Status"
                                 busy -> if (direct) "Sending…" else "Posting…"
                                 else -> "Ready to post"
-                            },fontWeight=FontWeight.Bold,fontSize=21.sp)
+                            },modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=21.sp)
+                            if (!busy && !complete && !picking) IconButton(onClick={share(parts.map { it.file })},enabled=!walk) {
+                                Icon(Icons.Default.Share,if (parts.size==1) "Share converted video" else "Share converted parts")
+                            }
                         }
                         if (picking && directory != null) {
-                            RecipientPicker(requireNotNull(directory),choice,canAct,
+                            RecipientPicker(requireNotNull(directory),choice,canAct,parts[pager.currentPage],
                                 { change(choice.choose(it)); picking=false },
                                 { change(choice.forget(it)) },{ refresh++ })
                         } else {
@@ -235,13 +256,6 @@ internal fun DeliveryReview(
                                             else -> "Only $audience people"
                                         })
                                     }
-                                    if (direct) {
-                                        if (sent==0) Row {
-                                            TextButton(onClick={picking=true},enabled=canAct) { Text("Change") }
-                                            if (choice.selected.isNotBlank()) TextButton(enabled=canAct,
-                                                onClick={change(choice.forget(choice.selected))}) { Text("Remove") }
-                                        }
-                                    }
                                     if (changedAccount) Text("Account changed. Close this review and start again.")
                                     else if (!connected || (!fetching && directory == null)) {
                                         if (link != null) TextButton(onClick=link) { Text("Link WhatsApp") }
@@ -252,17 +266,20 @@ internal fun DeliveryReview(
                                     } else if (fetching) Text("Checking account…")
                                     else if (!direct && audience == null) Text("Status posting is paused until WhatsApp confirms the audience.",fontSize=13.sp)
                                 }
-                                if (!busy && !complete && !walk) {
-                                    TextButton(onClick={ share(parts.map { it.file }) }) {
-                                        Text(if (parts.size==1) "Share converted video" else "Share converted parts")
-                                    }
-                                }
                                 Spacer(Modifier.height(4.dp))
                             }
                             val shape = RoundedCornerShape(16.dp)
                             if (!busy) Column(Modifier.padding(vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                                if (direct && !complete) Text(selected?.label ?: "No recipient chosen",
-                                    fontWeight=FontWeight.SemiBold,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                if (direct && !complete) Row(verticalAlignment=Alignment.CenterVertically) {
+                                    Text(selected?.label ?: "No recipient chosen",Modifier.weight(1f),
+                                        fontWeight=FontWeight.SemiBold,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    if (sent==0 && choice.selected.isNotBlank()) {
+                                        TextButton(onClick={picking=true},enabled=canAct) { Text("Change") }
+                                        IconButton(enabled=canAct,onClick={change(choice.forget(choice.selected))}) {
+                                            Icon(Icons.Default.Close,"Remove recipient")
+                                        }
+                                    }
+                                }
                                 Button(onClick={
                                     when {
                                         complete -> delivered()
@@ -327,14 +344,25 @@ private fun PartPreview(parts: List<RustPostPart>,compact: Boolean,
 }
 
 @Composable
-private fun RecipientPicker(directory: Directory,choice: DeliveryChoice,enabled: Boolean,
+private fun RecipientPicker(directory: Directory,choice: DeliveryChoice,enabled: Boolean,part: RustPostPart,
     choose: (String)->Unit, remove: (String)->Unit, refresh: ()->Unit) {
+    val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var number by remember { mutableStateOf(if(choice.selected.startsWith("n")) "+"+choice.selected.drop(1) else "+91") }
     val digits = (PhoneNormaliser.normalise(number) as? NormalisedPhone.Ok)?.e164Digits?.takeIf { n -> n.all { it in '0'..'9' } }
     val recent = choice.recent.mapNotNull(directory::resolve)
     androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         item {
+            val info by produceState<Triple<Int,Int,Long>?>(null,part.file) { value=probeVideo(part.file) }
+            val thumb by produceState<android.graphics.Bitmap?>(null,part.file) {
+                value = runCatching { com.claristatus.app.domain.ThumbnailExtractor.extractFrame(
+                    context,Uri.fromFile(part.file),0L,160,160) }.getOrNull()
+            }
+            Row(Modifier.padding(bottom=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                thumb?.let { Image(it.asImageBitmap(),null,Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)),
+                    contentScale=androidx.compose.ui.layout.ContentScale.Crop) }
+                Text(videoSummary(info,part.file.length()),Modifier.padding(start=12.dp))
+            }
             OutlinedTextField(number,{number=it},label={Text("Phone number with country code")},
                 singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),
                 modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(16.dp))

@@ -269,7 +269,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return token
     }
 
-    fun onVideoPicked(uri: Uri) {
+    fun onVideoPicked(uri: Uri, initialTool: Int? = null) {
         // Blocked while Saved -> Post is preparing: the preparing
         // clip must not be overwritten, nor overwrite this pick.
         if (_isPreparingCapCraftExport.value || batchActive) return
@@ -316,7 +316,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _framingMode.value = LandscapeFramingMode.FIT
                 _rotationAngle.value = RotationAngle.CLOCKWISE_90
                 _addRotationIntro.value = false
-                _quick.value = QuickPick(getApplication<Application>(), uri, meta)
+                _quick.value = QuickPick(getApplication<Application>(), uri, meta).apply {
+                    if (initialTool != null && initialTool in 0..4) {
+                        tool = initialTool
+                        editing = true
+                    }
+                }
                 _selectedUri.value = uri
                 _metadata.value = meta
                 _selectedPartIndex.value = 1

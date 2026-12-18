@@ -171,7 +171,7 @@ fun EditorScreen(path: String, incoming: List<Uri>, then: String? = null, close:
     val density = androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxSize().background(Palette.EditorTop)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            TopBar(vm = vm, onClose = ::leave, onExport = { export(false) }, onPostHd = { export(true) })
+            TopBar(vm = vm, onClose = ::leave, onExport = { vm.panel = null; vm.exportSheet = true }, onPostHd = { export(true) })
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // the preview and the timeline share what the bars leave, about 60:40
                 val free = maxHeight - EditorMetrics.PlayBarHeight
@@ -274,7 +274,7 @@ private fun TopBar(vm: EditorViewModel, onClose: () -> Unit, onExport: () -> Uni
                     .height(32.dp)
                     .width(78.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0xFF25D366))
+                    .background(Palette.Accent)
                     .clickable(onClick = onPostHd),
                 contentAlignment = Alignment.Center,
             ) {

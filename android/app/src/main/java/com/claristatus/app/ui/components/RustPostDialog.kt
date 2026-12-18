@@ -76,7 +76,8 @@ internal fun RustPostDialog(
     pairingOnly: Boolean = false,
     onDeliveredClose: (() -> Unit)? = null,
     quick: com.claristatus.app.ui.QuickPick? = null,
-    onLinked: () -> Unit = {}
+    onLinked: () -> Unit = {},
+    dark: Boolean = false
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -505,7 +506,7 @@ private fun MonoText(text: String) {
  * extract a size-capped JPEG thumbnail, then the blocking native call.
  * Returns the native evidence string, or "error: ..." — never throws.
  */
-private suspend fun postPart(
+internal suspend fun postPart(
     context: Context,
     part: RustPostPart, caption: String
 ): String {
@@ -540,7 +541,7 @@ private suspend fun postPart(
     }
 }
 
-private suspend fun sendPartToContact(
+internal suspend fun sendPartToContact(
     context: Context, part: RustPostPart, handle: String, caption: String
 ): String {
     val thumbFile = File(context.cacheDir, "rust-post-thumb.jpg")
@@ -568,7 +569,7 @@ private suspend fun sendPartToContact(
 }
 
 /** (width, height, durationMs) from the converted file, or null. */
-private suspend fun probeVideo(file: File): Triple<Int, Int, Long>? =
+internal suspend fun probeVideo(file: File): Triple<Int, Int, Long>? =
     withContext(Dispatchers.IO) {
         val retriever = MediaMetadataRetriever()
         try {

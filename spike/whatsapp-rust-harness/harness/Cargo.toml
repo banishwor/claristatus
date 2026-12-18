@@ -15,6 +15,7 @@ crate-type = ["cdylib", "rlib"]
 whatsapp-rust = { path = "../whatsapp-rust", default-features = false, features = ["sqlite-storage","sqlite-storage-bundled","tokio-transport","tokio-runtime","ureq-client","ring"] }
 tokio = { version = "1", features = ["rt-multi-thread","macros","sync","time"] }
 jni = "0.21"
+ring = "0.17"
 anyhow = "1"
 
 [profile.release]

@@ -5,8 +5,7 @@ package com.claristatus.spike
  * combined app's post dialog (src/main) and the debug spike screen
  * (src/debug). The .so ships only in debug builds for now
  * (src/debug/jniLibs/arm64-v8a, never committed); anywhere it is absent
- * callers get [NativeResult.LibMissing] and degrade to a message — the
- * PC companion route keeps working regardless.
+ * callers get [NativeResult.LibMissing] and degrade to a message.
  */
 
 /** Result of one guarded native call: value, or why it could not run. */

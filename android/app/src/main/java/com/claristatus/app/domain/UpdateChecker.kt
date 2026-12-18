@@ -9,11 +9,15 @@ object UpdateChecker {
     /** Highest valid rN among non-draft releases; null = unknown, fail closed. */
     fun highestRelease(tagsAndDraft: List<Pair<String, Boolean>>): Int? =
         tagsAndDraft.filter { !it.second }.mapNotNull { releaseNumber(it.first) }.maxOrNull()
-    fun isNewer(latestTag: String, currentVersionCode: Int): Boolean {
+    /** Actual APK vc published in release body: `versionCode: 20`. */
+    fun publishedVersionCode(segment: String): Int? =
+        Regex("""versionCode\s*[:=]\s*(\d{1,6})""").find(segment)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+    fun isNewer(latestTag: String, currentVersionCode: Int, publishedVc: Int? = null): Boolean {
         if (currentVersionCode <= 0 || currentVersionCode == Int.MAX_VALUE) return false
         val release = releaseNumber(latestTag) ?: return false
-        // Test builds consumed vc15/16, so r18 ships vc17: offset changes from r-3 to r-1.
-        val releaseVersionCode = if (release >= 18) release - 1 else release - 3
+        if (publishedVc != null) return publishedVc > currentVersionCode
+        // Legacy fallback only: r18 vc17, r19 vc20 (vc18/19 test builds).
+        val releaseVersionCode = when { release >= 19 -> release + 1; release >= 18 -> release - 1; else -> release - 3 }
         return releaseVersionCode > currentVersionCode
     }
     fun isDraftSegment(seg: String): Boolean = Regex(""""draft"\s*:\s*true""").containsMatchIn(seg)

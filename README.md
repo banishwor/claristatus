@@ -52,7 +52,7 @@ graph TD
 ## ✨ Key Features
 
 ### Current app (r19)
-* **On-phone WhatsApp posting** is the primary route (whatsapp-rust client, pair once); PC companion and hosted companion are fallbacks.
+* **On-phone WhatsApp posting** is the primary route (whatsapp-rust client, pair once); PC companion removed from app (code kept in repo), hosted companion is fallback.
 * **Quick Post**: pick, optional basic edit (trim/text/filter/speed/music), Classic default or 4/8/12 Mbps, post HD to Status or Send HD to a contact.
 * **CapCraft editor** inside the app (`capcraft/` folder, AGPL): advanced edit, **Post HD** straight to Status/Send HD (one encode, 4/8/12 Mbps default 8), or **Export** then Post from the Saved page.
 * Light home, dark editor, hero 1080p Full quality badge, WhatsApp chip, tools + View all, Recent projects, Settings tab.

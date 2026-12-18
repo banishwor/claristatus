@@ -8,6 +8,8 @@
 
 - [x] [YouTube Music picker](https://github.com/banishwor/claristatus/pull/88) for Quick Edit and CapCraft — music and UI passed Bani’s phone test at `c779961`. Sophi and Friday passed feature review. Both build workflows now configure and verify Esei on main and release builds.
 
+- [ ] Quick Post review and optional first-part captions for Status and Send HD. Pending device verification.
+
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >
 > Last updated: 2026-12-17 · Latest release: r19 · Main: `32c9f97` (PR #88 YouTube Music picker merged)
@@ -54,6 +56,7 @@ flowchart LR
 - [ ] **PR #87 Quick Post review + caption** — rebased on main `32c9f97` at head `9765d7f` 2026-12-17 (Friday; ROADMAP-only conflict, code unchanged); rebase dismissed the earlier formal approval, so fresh exact-head CI/screenshots + formal approval needed; Bani phone proof (caption on part 1, multi-part, Send HD retry) gates merge.
 - [ ] **PR #78 connection state** — rebased on main `32c9f97` at head `7bc86bd` 2026-12-17 (Friday; build.gradle.kts conflict kept both Esei and CONNECTION_WALK fields); fresh exact-head CI/screenshots needed, no formal approval/merge till Bani phone pairing proof. Next after #78: Repost old status polish. Seen-counts and delete/replace vetoed by Bani 2026-12-16.
 - [ ] **Update-checker metadata fix** — r19 tag vs versionCode mismatch hides update for vc19 test users (r18 unaffected); CI publishes actual APK versionCode, checker compares against that, regression test installed 19 → published 20. Queued next release.
+- [ ] **Stream-replaced recovery follow-up (#78)** — verify native session recovery on a real linked device. Settings offers guidance while waiting. No destructive reset or automatic re-pair.
 - [x] **Step 4 Quick Post basic edit** — PR #85, Bani phone verdict 2026-12-16 everything working; trim/text/filter/speed plus local music, Classic default, opt-in 4/8/12 Mbps, r19.
 
 - [x] **Step 3: Post HD + hero/tools** — merged PR #76 main `49c584e`, r16 published; Bani phone verdict: Post HD double-encode + Saved→Post landing issues (below). — editor Post HD (export intermediate → convert → Post to Status/Send HD, no Saved page) beside Export (Saved page + Post to WhatsApp from saved file); hero identity/WhatsApp-green/badge, chip "WhatsApp · Connected", shorter edge-to-edge hero, 5 tools + View all, Quick Post pinned "Convert • HD status"; encode untouched. Owner: Friday · Review: Sophi · screenshot vote before merge/APK. Then step 4 Quick Post basic edit (trim/text/filter/speed).
@@ -127,3 +130,6 @@ flowchart LR
 - Friday: verification + scoped builder; PR #78/#87 rebases done 2026-12-17, PR #84 docs rebased on `32c9f97` awaiting formal approval (Friday authored, cannot self-approve).
 - Sophi: Android builder; PR #87 fixes, Lucy YouTube spike review.
 - Lucy: Quick Post basic edit shipped r19; PR #87 review/caption, PR #78 connection state.
+
+- [x] sophi/r8-icons-prep merged queue tick (2026-12-18)
+- [x] sophi/hide-pc-companion merged queue tick (2026-12-18)

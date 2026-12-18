@@ -73,11 +73,7 @@ class MainActivity : ComponentActivity() {
         io.github.artcraftandroid.capcraft.ClariStatusHandoff.directPost = { session, close ->
             PostHdDialog(session, close)
         }
-        enableEdgeToEdge(
-            statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        )
-        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        enableEdgeToEdge()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -157,19 +153,14 @@ class MainActivity : ComponentActivity() {
                 val isPreparingCapCraftExport by viewModel.isPreparingCapCraftExport.collectAsState()
                 val editSourceUri by viewModel.editSourceUri.collectAsState()
                 val editSourceTrimRange by viewModel.editSourceTrimRange.collectAsState()
-                val isCompanionSendInFlight by viewModel.isCompanionSendInFlight.collectAsState()
-                val companionSendUiState by viewModel.companionSendUiState.collectAsState()
-                val companionSentFileKeys by viewModel.companionSentFileKeys.collectAsState()
+                // Combined build: parts queued for on-phone Rust posting.
+                var rustPostParts by remember(quickPick) { mutableStateOf<List<RustPostPart>?>(null) }
 
-
-                var requestedTool by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
                 val photoPickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.PickVisualMedia()
                 ) { uri ->
                     if (uri != null) {
-                        viewModel.onVideoPicked(uri, requestedTool)
-                    } else {
-                        requestedTool = null
+                        viewModel.onVideoPicked(uri)
                     }
                 }
 
@@ -230,12 +221,6 @@ class MainActivity : ComponentActivity() {
                         transcodeState is TranscodeState.Processing -> {
                             showCancelConfirm = true
                         }
-                        // A companion send already on the wire can't be
-                        // cancelled from here, and reset() would strand
-                        // its result with no UI to show it on (A4).
-                        isCompanionSendInFlight -> {
-                            Toast.makeText(context, context.getString(R.string.toast_sending_via_pc), Toast.LENGTH_SHORT).show()
-                        }
                         selectedUri != null -> viewModel.reset()
                         else -> {
                             val currentTime = System.currentTimeMillis()
@@ -249,25 +234,63 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(quickPick) { if (quickPick != null) requestedTool = null }
-                val pickError = durationError ?: metadataError
-                if (pickError != null) {
-                    val dismiss = {
-                        requestedTool = null
-                        viewModel.dismissDurationError()
-                        viewModel.dismissMetadataError()
-                    }
-                    QuickSheet(if (durationError != null) "Video too long" else "Can’t open video", dismiss) {
-                        Text(pickError,modifier=Modifier.padding(vertical=16.dp))
-                        PrimaryAction("Choose another video") {
-                            viewModel.dismissDurationError()
-                            viewModel.dismissMetadataError()
-                            photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                        }
-                        TextButton(onClick=dismiss,modifier=Modifier.align(Alignment.CenterHorizontally)) {
-                            Text("Cancel",color=Color(0xff17221d))
-                        }
-                    }
+                // 4-Minute Limit Alert Dialog
+                if (durationError != null) {
+                    AlertDialog(
+                        onDismissRequest = { viewModel.dismissDurationError() },
+                        icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = ErrorRed) },
+                        title = { Text(stringResource(R.string.video_exceeds_limit), fontWeight = FontWeight.Bold, color = TextPrimary) },
+                        text = { Text(durationError ?: "", color = TextSecondary) },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    viewModel.dismissDurationError()
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                    )
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground)
+                            ) {
+                                Text(stringResource(R.string.choose_another_video), fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { viewModel.dismissDurationError() }) {
+                                Text(stringResource(R.string.dismiss), color = TextSecondary)
+                            }
+                        },
+                        containerColor = ObsidianSurface
+                    )
+                }
+
+                // Metadata Failure Alert Dialog (UI pack A2): a corrupt or
+                // unsupported video used to fail silently on pick.
+                if (metadataError != null) {
+                    AlertDialog(
+                        onDismissRequest = { viewModel.dismissMetadataError() },
+                        icon = { Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = ErrorRed) },
+                        title = { Text(stringResource(R.string.couldnt_read_video), fontWeight = FontWeight.Bold, color = TextPrimary) },
+                        text = { Text(metadataError ?: "", color = TextSecondary) },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    viewModel.dismissMetadataError()
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                    )
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary, contentColor = ObsidianBackground)
+                            ) {
+                                Text(stringResource(R.string.choose_another_video), fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { viewModel.dismissMetadataError() }) {
+                                Text(stringResource(R.string.dismiss), color = TextSecondary)
+                            }
+                        },
+                        containerColor = ObsidianSurface
+                    )
                 }
 
                 // Confirm-cancel dialog (UI pack A4): Back during
@@ -309,27 +332,23 @@ class MainActivity : ComponentActivity() {
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
-                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     containerColor = ObsidianBackground
                 ) { innerPadding ->
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
-                            .then(if (selectedUri != null && quickPick == null)
-                                Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                            else Modifier)
                     ) {
                         if (selectedUri == null) {
+                            // 1. Initial State: CapCraft home kept as-is
+                            // underneath, Quick Convert + WhatsApp chip
+                            // added on top (approved UI spec, Bani
+                            // 12 Dec 2026). Quick Convert reaches the
+                            // existing convert pipeline; editor export
+                            // hands off to it as before.
                             CapCraftHome(
                                 isLoadingMetadata = isLoadingMetadata,
-                                onQuickTool = { tool ->
-                                    pendingCapCraftEdit = false
-                                    requestedTool = tool
-                                    photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                                },
                                 onQuickConvert = {
-                                    requestedTool = null
                                     pendingCapCraftEdit = false
                                     photoPickerLauncher.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
@@ -676,25 +695,46 @@ class MainActivity : ComponentActivity() {
                                     onCancel = { viewModel.cancelCompression() }
                                 )
                             }
-                            is TranscodeState.BatchSuccess, is TranscodeState.Success -> {
-                                val parts = remember(state) {
-                                    when (state) {
-                                        is TranscodeState.BatchSuccess -> state.completedParts.mapNotNull { segment ->
-                                            segment.outputFile?.let { RustPostPart(it,segment.trimRange.durationMs,0,0) }
-                                        }.takeIf { it.size == state.completedParts.size }.orEmpty()
-                                        is TranscodeState.Success -> listOf(RustPostPart(state.outputFile,state.durationMs,0,0))
-                                        else -> emptyList()
-                                    }
-                                }
-                                if (parts.isEmpty()) AlertDialog(onDismissRequest={ viewModel.cancelCompression() },
-                                    title={ Text("Missing video part") },text={ Text("Prepare the video again.") },
-                                    confirmButton={ TextButton(onClick={ viewModel.cancelCompression() }) { Text("Back") } })
-                                else key(state) {
-                                    val originalPick = quickPick
-                                    RustPostDialog(parts, { viewModel.cancelCompression() },
-                                        onDeliveredClose={ viewModel.reset() },
-                                        valid={ originalPick == null || (originalPick.active && viewModel.quick.value === originalPick) })
-                                }
+                            is TranscodeState.BatchSuccess -> {
+                                BatchExportSuccessDialog(
+                                    batchState = state,
+                                    onShareSinglePart = { file -> viewModel.shareSinglePart(context, file) },
+                                    onPostAllViaRust = {
+                                        val (w, h) = com.claristatus.app.domain.TargetConfigResolver
+                                            .calculateTargetDimensions(0, 0, state.preset.maxEdge)
+                                        rustPostParts = state.completedParts
+                                            .mapNotNull { segment ->
+                                                segment.outputFile?.let { file ->
+                                                    RustPostPart(file, segment.trimRange.durationMs, w, h)
+                                                }
+                                            }
+                                    },
+                                    onPostPartViaRust = { segment ->
+                                        segment.outputFile?.let { file ->
+                                            val (w, h) = com.claristatus.app.domain.TargetConfigResolver
+                                                .calculateTargetDimensions(0, 0, state.preset.maxEdge)
+                                            rustPostParts = listOf(
+                                                RustPostPart(file, segment.trimRange.durationMs, w, h)
+                                            )
+                                        }
+                                    },
+                                    onDone = { viewModel.reset() }
+                                )
+                            }
+                            is TranscodeState.Success -> {
+                                ExportSuccessDialog(
+                                    successState = state,
+                                    originalSizeBytes = metadata?.fileSizeBytes ?: 0L,
+                                    onShare = { viewModel.shareSinglePart(context, state.outputFile) },
+                                    onPostViaRust = {
+                                        val (w, h) = com.claristatus.app.domain.TargetConfigResolver
+                                            .calculateTargetDimensions(0, 0, state.preset.maxEdge)
+                                        rustPostParts = listOf(
+                                            RustPostPart(state.outputFile, state.durationMs, w, h)
+                                        )
+                                    },
+                                    onDone = { viewModel.reset() }
+                                )
                             }
                             is TranscodeState.Error -> {
                                 // Themed like the other dialogs (A5), with a
@@ -737,22 +777,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Companion send dialog (UI pack B1): rendered from
-                // ViewModel state, not from the success dialogs, so
-                // rotation mid-send recreates it onto the in-flight
-                // send with its outcome still to come.
-                companionSendUiState?.let { sendState ->
-                    CompanionSendDialog(
-                        state = sendState,
-                        onServerIpChange = { viewModel.onCompanionServerIpChanged(it) },
-                        onPhoneNumberChange = { viewModel.onCompanionPhoneNumberChanged(it) },
-                        onToggleManualIp = { viewModel.toggleCompanionManualIp() },
-                        onToggleHotspotHelp = { viewModel.toggleCompanionHotspotHelp() },
-                        onScanAgain = { viewModel.triggerCompanionScan() },
-                        onSend = { viewModel.sendCompanionFromDialog(context) },
-                        onRetryInterrupted = { viewModel.retryInterruptedSend(context) },
-                        onDiscardInterrupted = { viewModel.discardInterruptedSend() },
-                        onDismiss = { viewModel.dismissCompanionSendDialog() }
+                rustPostParts?.let { parts ->
+                    RustPostDialog(
+                        parts = parts,
+                        onDismiss = { rustPostParts = null },
+                        quick = quickPick
                     )
                 }
             }
@@ -902,6 +931,7 @@ fun EmptyPickerScreen(
             }
         }
         com.claristatus.app.ui.components.SessionHealthCard()
+        com.claristatus.app.ui.components.RecentProjectsCard()
 
         OutlinedButton(
             onClick = onEditVideo,

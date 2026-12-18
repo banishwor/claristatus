@@ -246,6 +246,11 @@ internal fun DeliveryReview(
                                         else -> "Post to Status"
                                     },fontWeight=FontWeight.Bold)
                                 }
+                                if (!complete) OutlinedButton(
+                                    onClick={ com.claristatus.app.domain.ShareManager.shareMultipleVideos(context,parts.map { it.file },false) },
+                                    modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=shape) {
+                                    Text(if (parts.size==1) "Share converted video" else "Share converted parts",color=ink)
+                                }
                                 if (!complete && sent==0) OutlinedButton(
                                     onClick={ if (direct) change(choice.copy(direct=false)) else picking=true },
                                     enabled=canAct,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=shape) {

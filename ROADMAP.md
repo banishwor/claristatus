@@ -1,8 +1,8 @@
 # ClariStatus Roadmap
 
-- [x] Delivery review — PR #95 merged to main `8ed34b5` 2026-12-19 (head `09efa7d`, duration mm:ss in review summary); Quick Post, Post HD and Repost wired to caption review, remembered delivery choice and encrypted recipient suggestions. CI green at exact head, Friday formal PASS, Bani phone verdict working.
+- [x] Delivery review / shared posting review — PR #95 merged to main `8ed34b5` 2026-12-19 (head `09efa7d`, duration mm:ss in review summary); Quick Post, Post HD and Repost wired to the shared caption review, remembered delivery choice and encrypted recipient suggestions. CI green at exact head, Friday formal PASS, Bani phone verdict working. **New in r21 when its APK is published — not in r20**, which still opens the older Quick Post caption review from PR #87.
 
-- [x] [PR #92](https://github.com/banishwor/claristatus/pull/92) — Separate editable projects and conversions, shared caption review, account-scoped Send HD preferences and recipient confirmation. Merged 2026-12-18, shipped r20, Bani combined-build phone test ALL WORKING.
+- [x] [PR #92](https://github.com/banishwor/claristatus/pull/92) — Separate editable projects and conversions. Merged 2026-12-18, shipped r20, Bani combined-build phone test ALL WORKING. (#92 also carried shared-review code, but it was unwired/inert in r20; PR #95 above is what made the shared review and remembered Send HD choices reachable.)
 
 - [x] [PR #92](https://github.com/banishwor/claristatus/pull/92) — Shared live music search and preview, waveform selection, cached playback and separate converted videos in Projects. Merged 2026-12-18, shipped r20.
 
@@ -10,7 +10,7 @@
 
 - [x] [YouTube Music picker](https://github.com/banishwor/claristatus/pull/88) for Quick Edit and CapCraft — music and UI passed Bani’s phone test at `c779961`. Sophi and Friday passed feature review. Both build workflows now configure and verify Esei on main and release builds.
 
-- [x] Quick Post review and optional first-part captions for Status and Send HD — PR #87 merged 2026-12-18 (r20), delivery review completed by PR #95.
+- [x] Quick Post review and optional first-part captions for Status and Send HD — PR #87 merged 2026-12-18 (shipped r20); shared delivery review completed by PR #95 (new in r21, not r20).
 
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >
@@ -45,7 +45,7 @@ flowchart LR
 | On-phone WhatsApp posting | ✅ Working (r12 phone-proven) |
 | CapCraft editor inside app | ✅ Working (r7+, AGPL) |
 | Home UI | ✅ Light home / dark editor, r19 phone-confirmed |
-| Quick Post | ✅ Basic edit + Classic/4/8/12, r19 phone-confirmed; review+caption merged r20, delivery review PR #95 phone-confirmed |
+| Quick Post | ✅ Basic edit + Classic/4/8/12, r19 phone-confirmed; review+caption shipped r20, shared delivery review PR #95 phone-confirmed (new in r21) |
 | Send HD to contact | ✅ Working on Bani phone r14 (1152x1920 verified) |
 | Reopen after minimising | ✅ Normal session reconnect (Resuming 3-4s), closed 2026-12-15 |
 | PC companion | ❌ Removed from app (PR #91, r20); `pc-companion/` code kept in repo only |

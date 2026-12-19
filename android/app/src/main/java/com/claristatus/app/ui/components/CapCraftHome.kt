@@ -20,8 +20,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -65,6 +63,10 @@ fun CapCraftHome(
     var linkOrigin by rememberSaveable { mutableStateOf<LinkOrigin?>(null) }
     val connection = homeConnection(rememberWhatsAppPhase())
     com.claristatus.app.ui.theme.SystemBarContrast(editor == null)
+    // Home draws behind the bars and applies its own vertical insets once.
+    // The editor and other tabs retain the original scaffold padding.
+    val homeModifier = if (tab == 0) Modifier.fillMaxSize().background(Color.White)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else modifier
 
     LaunchedEffect(Unit) {
         EngineReady.state.value = CapCraftEngine.init(context).await()
@@ -131,12 +133,12 @@ fun CapCraftHome(
                 modifier = modifier
             )
         } else when (val r = ready) {
-            null -> HomeShell(header, quickPost, modifier) {
+            null -> HomeShell(header, quickPost, homeModifier) {
                 CircularProgressIndicator(color = AccentCyan)
             }
             else -> r.fold(
                 onSuccess = {
-                    Box(modifier.fillMaxSize()) {
+                    Box(homeModifier.fillMaxSize()) {
                         HomeScreen(
                             shared = emptyList(),
                             consumeShared = {},
@@ -166,7 +168,7 @@ fun CapCraftHome(
                     // blocked by editing, and Settings/Link stay
                     // reachable via the chip (tab 2 renders
                     // EditorIndependentSettings above).
-                    HomeShell(header, quickPost, modifier) {
+                    HomeShell(header, quickPost, homeModifier) {
                         Text(
                             "The editor could not start. Quick Post still works.",
                             fontWeight = FontWeight.Bold
@@ -403,19 +405,6 @@ private fun HomeShell(
 
 @Composable
 private fun HomeHeader(connection: HomeConnection, onStatusTap: () -> Unit) {
-    val view = LocalView.current
-    val window = (LocalContext.current as? android.app.Activity)?.window
-    DisposableEffect(view, window) {
-        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
-        val lightStatus = bars?.isAppearanceLightStatusBars == true
-        val lightNav = bars?.isAppearanceLightNavigationBars == true
-        bars?.isAppearanceLightStatusBars = true
-        bars?.isAppearanceLightNavigationBars = true
-        onDispose {
-            bars?.isAppearanceLightStatusBars = lightStatus
-            bars?.isAppearanceLightNavigationBars = lightNav
-        }
-    }
     val linked = connection == HomeConnection.CONNECTED
     val label = when (connection) {
         HomeConnection.CONNECTED -> "WhatsApp linked"

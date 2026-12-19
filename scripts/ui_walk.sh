@@ -322,14 +322,7 @@ dismiss_permission
 shot 01_picker
 dumpwin 01_picker
 
-# Scroll the home content up and shoot again so the tools labels
-# can be judged in full — if they are still clipped here, that is
-# real in-app clipping, not fold position. The swipe must start
-# inside the scroll viewport (above the pinned Quick Post button,
-# y~934-1046); starting on Quick Post does not scroll (01b was
-# byte-identical to 01 in run 49255903776). Log whether the dump
-# actually changed as scroll evidence. Scroll back to the top
-# before tapping Quick Post.
+# Inspect recent projects and return to the top for Quick Post.
 adb shell input swipe 360 880 360 480 300
 sleep 2
 shot 01b_home_scrolled
@@ -355,7 +348,7 @@ else
   log "VIEW_ALL_TOOLS=0 (tile not tappable)"
 fi
 # Hero exacts on home dump
-for label in "1080p" "Edit before you post" "Convert"; do
+for label in "Quick Post" "Advanced Editor" "Edit photo"; do
   grep -q "$label" emulator_dumps/01_picker.xml && log "HOME_LABEL $label=1" || log "HOME_LABEL $label=0"
 done
 grep -q "Ready when you are" emulator_dumps/01_picker.xml && log "HOME_READY_TEXT=1" || log "HOME_READY_TEXT=0"
@@ -386,6 +379,8 @@ no_logout() {
   fi
 }
 require_ui "Link WhatsApp"
+require_ui "Advanced Editor"
+require_ui "Edit photo"
 tap_quick_post
 require_ui "Start pairing"
 shot 02_link_whatsapp
@@ -562,15 +557,15 @@ walk_quick_edit() {
 }
 EDITOR_REACHED=0
 walk_phase connected
-require_ui "Connected"
+require_ui "WhatsApp linked"
 walk_quick_edit 04_quick
 log "EDITOR_REACHED=$EDITOR_REACHED"
 walk_phase not-started
 
-# ---- Editor Post HD/Export bar (New video -> pick clip -> editor) ----
+# ---- Editor Post HD/Export bar (Advanced Editor -> pick clip -> editor) ----
 # The bonus above reaches the Quick Post trim card, not the CapCraft
 # editor, so its Post HD/Export bar was uncaptured (Jarvis hold item).
-# Best-effort like the bonus: grant media read, open New video, tap the
+# Best-effort like the bonus: grant media read, open Advanced Editor, tap the
 # first picker tile into preview, Add, then wait for both bar labels.
 # EDITOR_BAR_CAPTURED=0 is logged plainly if any step misses; the
 # screenshot is taken either way so the miss itself is visible.
@@ -578,7 +573,7 @@ EDITOR_BAR_CAPTURED=0
 if [ "$VIDEO_PUSHED" = "1" ]; then
   adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO >/dev/null 2>&1 || true
   adb shell pm grant "$PKG" android.permission.READ_MEDIA_IMAGES >/dev/null 2>&1 || true
-  if tap_text "New video"; then
+  if tap_text "Advanced Editor"; then
     sleep 4
     shot 06e_editor_picker; dumpwin 06e_editor_picker
     # Tap the first grid tile by its dump bounds (a large clickable
@@ -636,7 +631,7 @@ PYEOF
     tap_text "Discard" || true
     sleep 2
   else
-    log "EDITOR_BAR: New video not tappable from home"
+    log "EDITOR_BAR: Advanced Editor not tappable from home"
   fi
 fi
 log "EDITOR_BAR_CAPTURED=$EDITOR_BAR_CAPTURED"
@@ -719,17 +714,14 @@ if ! wait_for_app; then
 fi
 shot 08_picker_font130
 dumpwin 08_picker_font130
-# Quick Post pinned proof at font-scale 1.3: label present on home
+# Quick Post visibility at font-scale 1.3: label present on home
 # (screenshot judges clipping; this logs presence for the vote).
 if grep -q "Quick Post" emulator_dumps/08_picker_font130.xml; then
   log "QUICK_POST_FONT130=1"
 else
   log "QUICK_POST_FONT130=0"
 fi
-# All tools at font130: tool labels must wrap, not truncate. The
-# editor leg above created a project, so Recent projects pushes the
-# second tools row below the fold at rest (Quick Post stays pinned);
-# scroll the home up first, as a user would, then tap View all.
+# Verify tools and the recent grid at large font scale.
 adb shell input swipe 360 850 360 450 300
 sleep 2
 shot 08a_home_scrolled_font130; dumpwin 08a_home_scrolled_font130
@@ -740,12 +732,14 @@ if tap_text "View all"; then
 else
   log "ALL_TOOLS_FONT130=0 (View all not tappable at font130)"
 fi
+adb shell input swipe 360 450 360 900 300
+sleep 2
 capture_settings 08b_settings_font130
 # Font130 Quick Post must open the picker, not the Link dialog: the
 # fixture was left not-started after the editor leg, so restore the
 # connected phase before tapping Quick Post (also covers Classic).
 walk_phase connected
-require_ui "Connected"
+require_ui "WhatsApp linked"
 walk_quick_edit 08d_quick_font130
 if grep -q "^QUICK_EDIT_04_quick=1 " "$LOG" && grep -q "^QUICK_EDIT_08d_quick_font130=1 " "$LOG"; then
   log "EDIT_APPLIED=1"

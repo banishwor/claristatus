@@ -234,15 +234,14 @@ fun HomeScreen(
     consumeShared: () -> Unit,
     open: (path: String, incoming: List<Uri>, then: String?) -> Unit,
     // ClariStatus host slots: the library cannot import the app, so the
-    // host supplies branding/status, conversion tiles, the pinned home
+    // host supplies branding/status, conversion tiles, the primary home
     // action and its Settings rows; defaults keep the library standalone.
     tab: Int = 0,
     onTabChange: (Int) -> Unit = {},
     header: @Composable () -> Unit = {},
     conversionTiles: (@Composable (String) -> Unit)? = null,
     conversionNames: List<String> = emptyList(),
-    homeBottom: @Composable () -> Unit = {},
-    dashboard: (@Composable (newVideo: () -> Unit, photo: () -> Unit, tools: () -> Unit) -> Unit)? = null,
+    dashboard: (@Composable () -> Unit)? = null,
     settingsAccount: @Composable () -> Unit = {},
     hasSettingsAccount: Boolean = false,
     settingsApp: @Composable () -> Unit = {},
@@ -446,8 +445,7 @@ fun HomeScreen(
                     onDelete = { deletingMany = true },
                 )
             } else {
-                if (tab == 0) homeBottom()
-                BottomBar(tab, latest = projects?.firstOrNull { it.path == JustEdited.path }) {
+                BottomBar(tab, dashboard != null, latest = projects?.firstOrNull { it.path == JustEdited.path }) {
                     onTabChange(it)
                     searching = false
                 }
@@ -590,7 +588,7 @@ private fun EditTab(
     onOpen: (ProjectSummary) -> Unit,
     onAllProjects: () -> Unit,
     onSearch: () -> Unit,
-    dashboard: (@Composable (newVideo: () -> Unit, photo: () -> Unit, tools: () -> Unit) -> Unit)?,
+    dashboard: (@Composable () -> Unit)?,
     projectMenu: (ProjectSummary) -> Unit,
     header: @Composable () -> Unit = {},
 ) {
@@ -599,11 +597,56 @@ private fun EditTab(
     if (dashboard != null) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())) {
             header()
-            dashboard(onNewVideo, onCaptions) { showAllTools = true }
+            dashboard()
+            Row(Modifier.fillMaxWidth().padding(12.dp).height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(
+                    Triple("Advanced Editor", LucideIcons.Plus, onNewVideo),
+                    Triple("Edit photo", LucideIcons.Image, onCaptions)
+                ).forEach { (label, icon, action) ->
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().heightIn(min = 82.dp)
+                            .clip(RoundedCornerShape(16.dp)).background(Color(0xffedf0f4))
+                            .clickable(onClick = action).padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        if (icon == LucideIcons.Plus) {
+                            Box(Modifier.size(27.dp).background(Home.Ink, RoundedCornerShape(6.dp)),
+                                contentAlignment = Alignment.Center) {
+                                Glyph(icon, Home.OnInk, size = 20.dp)
+                            }
+                        } else Glyph(icon, Home.Ink, size = 27.dp)
+                        Spacer(Modifier.height(6.dp))
+                        Text(label, style = ink(15f, FontWeight.Medium),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+            val shortcuts: List<Shortcut?> = SHORTCUTS.take(5) + listOf(null)
+            shortcuts.chunked(3).forEach { group ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(IntrinsicSize.Min)) {
+                    group.forEach { item ->
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().heightIn(min = 66.dp)
+                                .clickable { if (item == null) showAllTools = true else onShortcut(item) }
+                                .padding(vertical = 6.dp, horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Glyph(item?.icon ?: LucideIcons.Grid3x3, Home.Ink, size = 23.dp)
+                            Spacer(Modifier.height(5.dp))
+                            Text(item?.label ?: "View all", style = ink(13f),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal=16.dp), verticalAlignment=Alignment.CenterVertically) {
                 Text("Recent projects",style=ink(19f, FontWeight.Bold),modifier=Modifier.weight(1f))
                 Box(Modifier.heightIn(min=48.dp).clickable(onClick=onAllProjects),contentAlignment=Alignment.Center) {
-                    Text("See all ›",style=ink(14f, FontWeight.SemiBold, Color(0xff007b51)))
+                    Text("See all ›", style = ink(14f, FontWeight.Medium))
                 }
             }
             Column(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -615,7 +658,7 @@ private fun EditTab(
                         pair.forEach { p ->
                             Column(Modifier.weight(1f)) {
                                 val cover = rememberCover(p)
-                                Box(Modifier.fillMaxWidth().aspectRatio(1.54f).clip(RoundedCornerShape(14.dp))
+                                Box(Modifier.fillMaxWidth().aspectRatio(1.73f).clip(RoundedCornerShape(14.dp))
                                     .background(Home.Tile).clickable { onOpen(p) }, contentAlignment=Alignment.Center) {
                                     if (cover != null) Image(cover.asImageBitmap(),p.name,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
                                     else Glyph(LucideIcons.Film,Home.Muted,size=26.dp,description="Open project")
@@ -1179,7 +1222,7 @@ private object JustEdited {
  * reference's bar does.
  */
 @Composable
-private fun BottomBar(tab: Int, latest: ProjectSummary?, onTab: (Int) -> Unit) {
+private fun BottomBar(tab: Int, branded: Boolean, latest: ProjectSummary?, onTab: (Int) -> Unit) {
     val cover = latest?.let { rememberCover(it) }
     Column(Modifier.fillMaxWidth().background(Home.Background).navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Home.Hairline))
@@ -1190,26 +1233,27 @@ private fun BottomBar(tab: Int, latest: ProjectSummary?, onTab: (Int) -> Unit) {
                 Triple("Settings", LucideIcons.Settings, 2),
             ).forEach { (label, icon, i) ->
                 val on = tab == i
+                val tint = if (!branded) Home.Ink else if (on) Color(0xff00796b) else Color(0xff62656b)
                 Column(
                     Modifier.weight(1f).fillMaxSize().padding(horizontal=8.dp, vertical=3.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(if (on && !Home.dark) Color(0xffdcf9ec) else Color.Transparent)
+                        .background(if (!branded && on && !Home.dark) Color(0xffdcf9ec) else Color.Transparent)
                         .clickable { onTab(i) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     when {
-                        i == 1 && on -> Glyph(MaterialIcons.FolderFill, Home.Ink, size = 25.dp)
+                        i == 1 && on -> Glyph(MaterialIcons.FolderFill, tint, size = 25.dp)
                         i == 1 && cover != null -> Image(
                             cover.asImageBitmap(),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.size(23.dp).clip(RoundedCornerShape(6.dp)),
                         )
-                        else -> Glyph(icon, if (on && !Home.dark) Color(0xff007b51) else if (on) Home.Ink else Home.Muted, size = 23.dp)
+                        else -> Glyph(icon, if (branded) tint else if (on && !Home.dark) Color(0xff007b51) else if (on) Home.Ink else Home.Muted, size = 23.dp)
                     }
                     Spacer(Modifier.height(3.dp))
-                    Text(label, style = ink(11f, if (on) FontWeight.SemiBold else FontWeight.Normal, if (on) Home.Ink else Home.Muted))
+                    Text(label, style = ink(11f, if (on) FontWeight.SemiBold else FontWeight.Normal, if (branded || on) tint else Home.Muted))
                 }
             }
         }

@@ -44,7 +44,7 @@ flowchart LR
 | --- | --- |
 | On-phone WhatsApp posting | ✅ Working (r12 phone-proven) |
 | CapCraft editor inside app | ✅ Working (r7+, AGPL) |
-| Home UI | ✅ Light home / dark editor, r19 phone-confirmed |
+| Home UI | Light dashboard with Quick Post first, Advanced Editor, compact tools and recent project grid. New layout pending review and phone proof. |
 | Quick Post | ✅ Basic edit + Classic/4/8/12, r19 phone-confirmed; review+caption shipped r20, shared delivery review PR #95 phone-confirmed (new in r21) |
 | Send HD to contact | ✅ Working on Bani phone r14 (1152x1920 verified) |
 | Reopen after minimising | ✅ Normal session reconnect (Resuming 3-4s), closed 2026-12-15 |

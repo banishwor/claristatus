@@ -17,7 +17,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -44,17 +48,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * Home to Bani's target design (14 Dec 2026, team vote 3/3): one
- * surface — light gradient at the top only with ClariStatus branding
- * and a small WhatsApp status top-right, Edit before you post cards,
- * conversions inside Recent projects, Tools grey boxes, big gradient
- * Quick Post pinned above the tab bar, tabs Home/Projects/Settings
- * with every setting inside the Settings tab. The library cannot
- * import the app, so HomeScreen exposes slots and this file supplies
- * them; no overlay is stacked on top (that was r14's failure).
- * Encode specs and the editor export handoff are untouched.
- */
+/** The host owns connection state and Quick Post. CapCraft owns editing and projects. */
 @Composable
 fun CapCraftHome(
     isLoadingMetadata: Boolean,
@@ -152,7 +146,7 @@ fun CapCraftHome(
                             onTabChange = { tab = it },
                             header = header,
                             conversionTiles = { ConversionTiles() },
-                            homeBottom = quickPost,
+                            dashboard = quickPost,
                             settingsAccount = {
                                 AccountSettingsRows(
                                     connection = connection,
@@ -385,9 +379,6 @@ private object EngineReady {
 }
 
 private val AccentCyan = Color(0xFF00CAE0)
-private val HeroGradient = Brush.linearGradient(
-    listOf(Color(0xFF27B9D9), Color(0xFF5C9CF0), Color(0xFF8B7CF2))
-)
 
 /** Shell shown before the engine is ready (or if it fails): branding,
  * status and Quick Post compose immediately, body catches up. */
@@ -398,137 +389,95 @@ private fun HomeShell(
     modifier: Modifier,
     body: @Composable () -> Unit
 ) {
-    Column(modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize().background(Color.White).navigationBarsPadding()) {
         Column(
-            Modifier.fillMaxWidth().background(HeroGradient)
+            Modifier.fillMaxWidth()
                 .statusBarsPadding().padding(bottom = 24.dp)
         ) { header() }
+        quickPost()
         Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp),
             contentAlignment = Alignment.Center) { body() }
-        quickPost()
     }
 }
 
-/** Branding + badge left, WhatsApp status top-right. Two rows so
- * the chip never squeezes the title/badge at font scale 1.3. */
 @Composable
 private fun HomeHeader(connection: HomeConnection, onStatusTap: () -> Unit) {
-    val fontScale = LocalDensity.current.fontScale
-    val showTagline = fontScale <= 1.15f
-    // At font scale 1.3 the title + chip at full sp widths exceed the
-    // 328dp row (run 49459994554: "ClariStat…" beside the chip), so
-    // cap their effective size near the normal-scale size instead of
-    // ellipsising the brand. Slightly under the normal sizes, since
-    // title + chip exactly fill the row at scale 1.0.
-    val titleSp = if (showTagline) 21f else 20f / fontScale
-    val chipSp = if (showTagline) 13f else 12.5f / fontScale
-    val badgeSp = if (showTagline) 11f else 11f / fontScale
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "ClariStatus", color = Color.White, fontWeight = FontWeight.Bold,
-                fontSize = titleSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            WhatsAppStatus(connection = connection, labelSp = chipSp, onClick = onStatusTap)
-        }
-        Spacer(Modifier.height(2.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (showTagline) {
-                Text(
-                    "Clear status, full quality",
-                    color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.width(8.dp))
-            }
-            Surface(color = Color(0xFF25D366), shape = RoundedCornerShape(10.dp)) {
-                // Near-black on WhatsApp green (86ec912); 8e94c52's
-                // header rewrite accidentally restored white here.
-                Text(
-                    "1080p • Full quality", color = Color(0xFF0B141A),
-                    fontSize = badgeSp.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
-            }
+    val view = LocalView.current
+    val window = (LocalContext.current as? android.app.Activity)?.window
+    DisposableEffect(view, window) {
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        val lightStatus = bars?.isAppearanceLightStatusBars == true
+        val lightNav = bars?.isAppearanceLightNavigationBars == true
+        bars?.isAppearanceLightStatusBars = true
+        bars?.isAppearanceLightNavigationBars = true
+        onDispose {
+            bars?.isAppearanceLightStatusBars = lightStatus
+            bars?.isAppearanceLightNavigationBars = lightNav
         }
     }
-}
-
-@Composable
-private fun WhatsAppStatus(connection: HomeConnection, labelSp: Float = 13f, onClick: () -> Unit) {
+    val linked = connection == HomeConnection.CONNECTED
     val label = when (connection) {
-        HomeConnection.CONNECTED, HomeConnection.CHECKING, HomeConnection.RESUMING ->
-            "WhatsApp · ${connection.label}"
-        else -> connection.label
+        HomeConnection.CONNECTED -> "WhatsApp linked"
+        HomeConnection.UNLINKED -> connection.label
+        else -> "WhatsApp · ${connection.label}"
     }
-    val fullLabel = if (label.contains("WhatsApp")) label else "WhatsApp $label"
-    val dot = if (connection == HomeConnection.CONNECTED) Color(0xFF25D366) else Color(0xFFFFC107)
-    Surface(
-        color = Color.White.copy(alpha = 0.25f),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.heightIn(min = 44.dp)
-            .semantics(mergeDescendants = true) { contentDescription = fullLabel }
-            .clickable(onClickLabel = fullLabel, onClick = onClick)
-    ) {
-        Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Surface(color = dot, shape = RoundedCornerShape(4.dp),
-                modifier = Modifier.size(8.dp)) {}
-            Text(
-                label, color = Color.White, fontWeight = FontWeight.Bold,
-                fontSize = labelSp.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
+    val title: @Composable () -> Unit = {
+        Text("ClariStatus", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+    }
+    val status: @Composable () -> Unit = {
+        Box(Modifier.heightIn(min = 48.dp).clickable(onClick = onStatusTap), contentAlignment = Alignment.Center) {
+            Row(
+                Modifier.background(if (linked) Color(0xffdcfbef) else Color(0xfffff3da), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(8.dp).background(if (linked) Color(0xff00954b) else Color(0xffac6100), RoundedCornerShape(4.dp)))
+                Spacer(Modifier.width(7.dp))
+                Text(label, color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        if (maxWidth.value < 320 * LocalDensity.current.fontScale || label.length > 21) {
+            Column { title(); status() }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) { title(); status() }
         }
     }
 }
 
-/**
- * Big gradient Quick Post, pinned above the tab bar on Home only
- * (daily driver; scroll-end would bury it). Single-line label;
- * the font-scale 1.3 screenshot is the proof it does not clip.
- * Pairing started here continues into the video picker on success.
- */
 @Composable
-private fun QuickPostButton(
-    isLoadingMetadata: Boolean,
-    connection: HomeConnection,
-    onClick: () -> Unit
-) {
-    Box(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-            .heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
-            .background(HeroGradient)
-            .clickable(enabled = !isLoadingMetadata && connection.action != PostAction.WAIT, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
+private fun QuickPostButton(isLoadingMetadata: Boolean, connection: HomeConnection, onClick: () -> Unit) {
+    val enabled = !isLoadingMetadata && connection.action != PostAction.WAIT
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (enabled) Color(0xff47efdf) else Color(0xffcef4f0))
+            .clickable(enabled = enabled, onClick = onClick)
+            .heightIn(min = 80.dp).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isLoadingMetadata) {
-                    CircularProgressIndicator(
-                        color = Color.White, strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
+        if (isLoadingMetadata) {
+            CircularProgressIndicator(Modifier.size(28.dp), color = Color.Black, strokeWidth = 2.dp)
+        } else {
+            Canvas(Modifier.size(28.dp)) {
+                val w = size.width
+                val tip = Offset(.94f*w,.06f*w)
+                val elbow = Offset(.36f*w,.64f*w)
+                listOf(Offset(.04f*w,.39f*w), Offset(.61f*w,.96f*w), elbow).forEach {
+                    drawLine(Color.Black, tip, it, 2.dp.toPx(), StrokeCap.Round)
+                    if (it != elbow) drawLine(Color.Black, elbow, it, 2.dp.toPx(), StrokeCap.Round)
                 }
-                Text(
-                    if (isLoadingMetadata) "Reading video…" else "Quick Post",
-                    color = Color.White, fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (!isLoadingMetadata) {
-                Text(
-                    if (connection == HomeConnection.CONNECTED) "Convert • HD status" else connection.label,
-                    color = if (connection != HomeConnection.CONNECTED) Color(0xFFFFE082) else Color.White.copy(alpha = 0.92f),
-                    fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1
-                )
             }
         }
+        Box(Modifier.padding(horizontal = 13.dp).size(1.dp, 38.dp).background(Color.Black.copy(alpha = .2f)))
+        Column(Modifier.weight(1f)) {
+            Text(if (isLoadingMetadata) "Reading video…" else "Quick Post",
+                color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text("Post to WhatsApp Status in HD", color = Color.Black, fontSize = 13.sp)
+        }
+        if (enabled) Text("→", color = Color.Black, fontSize = 24.sp)
     }
 }
 

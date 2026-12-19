@@ -64,6 +64,7 @@ fun CapCraftHome(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var linkOrigin by rememberSaveable { mutableStateOf<LinkOrigin?>(null) }
     val connection = homeConnection(rememberWhatsAppPhase())
+    com.claristatus.app.ui.theme.SystemBarContrast(editor == null)
 
     LaunchedEffect(Unit) {
         EngineReady.state.value = CapCraftEngine.init(context).await()

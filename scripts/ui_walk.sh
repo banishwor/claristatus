@@ -820,5 +820,21 @@ delivery_capture parts 11_normal
 adb shell am force-stop "$PKG"
 adb shell run-as "$PKG" rm -f files/delivery-walk.mp4
 
+
+# Dark-mode system-bar leg: light tabs keep dark icons
+adb shell cmd uimode night yes
+adb shell am force-stop "$PKG"
+adb shell am start -W -n "$PKG/com.claristatus.app.MainActivity" || exit 1
+sleep 5
+shot 12_dark_home; dumpwin 12_dark_home
+tap_text "Projects" || true
+sleep 2
+shot 12_dark_projects; dumpwin 12_dark_projects
+tap_text "Settings" || true
+sleep 2
+shot 12_dark_settings; dumpwin 12_dark_settings
+adb shell cmd uimode night no
+log "DARK_LEG=1"
+
 log "WALK DONE"
 ls -la emulator_screenshots/ | tee -a "$LOG"

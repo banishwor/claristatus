@@ -1,20 +1,20 @@
 # ClariStatus Roadmap
 
-- [ ] Delivery review follow-up from 32549cc — wire Quick Post, Post HD and Repost to caption review, remembered delivery choice and encrypted recipient suggestions. Pending exact-head CI, Friday and Sophi reviews and Bani phone proof.
+- [x] Delivery review — PR #95 merged to main `8ed34b5` 2026-12-19 (head `09efa7d`, duration mm:ss in review summary); Quick Post, Post HD and Repost wired to caption review, remembered delivery choice and encrypted recipient suggestions. CI green at exact head, Friday formal PASS, Bani phone verdict working.
 
-- [ ] [PR #92](https://github.com/banishwor/claristatus/pull/92) — Separate editable projects and conversions, shared caption review, account-scoped Send HD preferences and recipient confirmation. Pending review and phone verification.
+- [x] [PR #92](https://github.com/banishwor/claristatus/pull/92) — Separate editable projects and conversions, shared caption review, account-scoped Send HD preferences and recipient confirmation. Merged 2026-12-18, shipped r20, Bani combined-build phone test ALL WORKING.
 
-- [ ] [PR #92](https://github.com/banishwor/claristatus/pull/92) — Shared live music search and preview, waveform selection, cached playback and separate converted videos in Projects. Pending phone proof and review.
+- [x] [PR #92](https://github.com/banishwor/claristatus/pull/92) — Shared live music search and preview, waveform selection, cached playback and separate converted videos in Projects. Merged 2026-12-18, shipped r20.
 
-- [ ] Edge-to-edge dashboard, Quick tools, Post HD and Export sheets, Settings and About — pending screenshot review and phone proof.
+- [x] Edge-to-edge dashboard, Quick tools, Post HD and Export sheets, Settings and About — merged in the 2026-12-18 combined queue, shipped r20.
 
 - [x] [YouTube Music picker](https://github.com/banishwor/claristatus/pull/88) for Quick Edit and CapCraft — music and UI passed Bani’s phone test at `c779961`. Sophi and Friday passed feature review. Both build workflows now configure and verify Esei on main and release builds.
 
-- [ ] Quick Post review and optional first-part captions for Status and Send HD. Pending device verification.
+- [x] Quick Post review and optional first-part captions for Status and Send HD — PR #87 merged 2026-12-18 (r20), delivery review completed by PR #95.
 
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >
-> Last updated: 2026-12-17 · Latest release: r19 · Main: `32c9f97` (PR #88 YouTube Music picker merged)
+> Last updated: 2026-12-19 · Latest release: r20 (versionCode 21) · Main: `8ed34b5` (PR #95 delivery review merged; r21 prep bumps versionCode to 22)
 
 ## What ClariStatus is
 
@@ -45,19 +45,19 @@ flowchart LR
 | On-phone WhatsApp posting | ✅ Working (r12 phone-proven) |
 | CapCraft editor inside app | ✅ Working (r7+, AGPL) |
 | Home UI | ✅ Light home / dark editor, r19 phone-confirmed |
-| Quick Post | ✅ Basic edit + Classic/4/8/12, r19 phone-confirmed; review+caption PR #87 pending phone proof |
+| Quick Post | ✅ Basic edit + Classic/4/8/12, r19 phone-confirmed; review+caption merged r20, delivery review PR #95 phone-confirmed |
 | Send HD to contact | ✅ Working on Bani phone r14 (1152x1920 verified) |
 | Reopen after minimising | ✅ Normal session reconnect (Resuming 3-4s), closed 2026-12-15 |
-| PC companion | ✅ Working, kept as fallback |
+| PC companion | ❌ Removed from app (PR #91, r20); `pc-companion/` code kept in repo only |
 | Hosted companion | ⏸ Parked (PR #17), fallback only |
 
 ## Now
 
 - [x] **Route B Post HD one encode + 4/8/12** — merged PR #86 main `59d7bcf`, r18 published and Bani-confirmed working 2026-12-16; CapCraft frames/PCM → ClariStatus encoder, single encode, 0.80× request single-go, update-checker fix.
 - [x] **Saved → Post auto-convert + race fix** — PR #80 merged `5e9ea83`, PR #82 merged `fa9fe32`.
-- [ ] **PR #87 Quick Post review + caption** — rebased on main `32c9f97` at head `9765d7f` 2026-12-17 (Friday; ROADMAP-only conflict, code unchanged); rebase dismissed the earlier formal approval, so fresh exact-head CI/screenshots + formal approval needed; Bani phone proof (caption on part 1, multi-part, Send HD retry) gates merge.
-- [ ] **PR #78 connection state** — rebased on main `32c9f97` at head `7bc86bd` 2026-12-17 (Friday; build.gradle.kts conflict kept both Esei and CONNECTION_WALK fields); fresh exact-head CI/screenshots needed, no formal approval/merge till Bani phone pairing proof. Next after #78: Repost old status polish. Seen-counts and delete/replace vetoed by Bani 2026-12-16.
-- [ ] **Update-checker metadata fix** — r19 tag vs versionCode mismatch hides update for vc19 test users (r18 unaffected); CI publishes actual APK versionCode, checker compares against that, regression test installed 19 → published 20. Queued next release.
+- [x] **PR #87 Quick Post review + caption** — merged 2026-12-18, shipped r20; Bani combined-build phone test ALL WORKING.
+- [x] **PR #78 connection state** — merged 2026-12-18, shipped r20. Repost polish cancelled 2026-12-17 (essential-only). Seen-counts and delete/replace vetoed by Bani 2026-12-16.
+- [x] **Update-checker metadata fix** — PR #90 merged 2026-12-18, shipped r20 (vc21); release body publishes actual versionCode. Shipped r19 still cannot offer r20+, manual install from GitHub Assets.
 - [ ] **Stream-replaced recovery follow-up (#78)** — verify native session recovery on a real linked device. Settings offers guidance while waiting. No destructive reset or automatic re-pair.
 - [x] **Step 4 Quick Post basic edit** — PR #85, Bani phone verdict 2026-12-16 everything working; trim/text/filter/speed plus local music, Classic default, opt-in 4/8/12 Mbps, r19.
 
@@ -68,7 +68,7 @@ flowchart LR
 - [ ] **Home target** — Bani mockup 3/3, Settings tab, pinned Quick Post, PR #70 + Lucy fixes. Lucy fix 2026-12-14: Settings/Link open independent of editor loading/failure (app-side fallback Settings); CI walk closes Pixel Launcher/System UI ANR instead of endless Wait (ClariStatus ANR still fails hard). CI 49239434458 failed the launcher-ANR walk; Lucy fixes in, fresh CI/screenshots/screenshot vote pending. Owner: Friday · Review: Sophi · no merge/APK before vote.
 - [x] **Send HD fix** (#59/#61 merged, #63 guard) — phone normaliser wired in, dedupe, test vectors, compile proof ([PR #59](https://github.com/banishwor/claristatus/pull/59), HOLD). Manual number typing with auto-picked country code (Bani, 2026-12-13). Owner: Sophi · Review: Friday.
 - [ ] **Reopen fix** — async engine init, process-wide ready, bounded fast chip poll, PR #71 stacked on PR #70. Lucy fix 2026-12-14: 500 ms status polls separated from reconnect timing, start attempts keep the old 2 s cadence. Owner: Friday · Review: Sophi · CI 49239434458 failed the launcher-ANR walk; Lucy fixes in, fresh emulator CI/screenshots/screenshot vote pending on final head — no merge/APK before vote.
-- [ ] **Delete/replace spec** — PR #62 amended, Friday re-review. Collaborators direct-push, main protected.
+- [x] **Delete/replace** — cancelled by Bani 2026-12-16/17, PR #62 closed; do not build.
 
 ## Next (approved additions, in order)
 
@@ -76,8 +76,8 @@ flowchart LR
 - [x] Share-sheet entry to Quick Convert — merged (#39)
 - [x] Session health card — merged (#40)
 - [x] Quality receipt — done; seen count vetoed by Bani 2026-12-16
-- [ ] Expiry rescue — one manual tap, reuse convert/post, no auto-posting
-- [x] Delete/replace live status — vetoed by Bani 2026-12-16, not required
+- [x] Expiry rescue — cancelled by Bani 2026-12-17 (essential-only: nothing doable inside WhatsApp); do not build
+- [x] Delete/replace live status — vetoed/cancelled by Bani 2026-12-16, do not build
 - [ ] Offline queue — parts in order, 24h expiry, never auto-resend uncertain sends
 
 ## Later / parked
@@ -105,6 +105,7 @@ flowchart LR
 
 | Release | Date | What |
 | --- | --- | --- |
+| r20 | 2026-12-18 | Combined merges #90/#89/#78/#87/#91/#92/#93 + #94, versionCode 21; PC companion removed from app. Note: shipped r19 update checker cannot offer r20 — r19 users install r20 manually from GitHub release Assets |
 | r19 | 2026-12-16 | Quick Post basic edit (PR #85), Classic + 4/8/12, versionCode 20 |
 | r18 | 2026-12-16 | Route B one encode, Editor Post HD 4/8/12 single-go, update-checker fix |
 | r17 | 2026-12-15 | Editor Post HD quality choice 4/8/12 (prerelease, phone-tested) |
@@ -127,11 +128,11 @@ flowchart LR
 3. Blocked? Mark ⏸ with the exact blocker and whose move it is.
 4. Release published? Add a row to Release history and update the header line.
 
-## Team now (2026-12-17)
+## Team now (2026-12-19)
 - Jarvis: head dev/review. PR #78/#87 rebased on `32c9f97`, phone proof gates both merges.
 - Friday: verification + scoped builder; PR #78/#87 rebases done 2026-12-17, PR #84 docs rebased on `32c9f97` awaiting formal approval (Friday authored, cannot self-approve).
 - Sophi: Android builder; PR #87 fixes, Lucy YouTube spike review.
-- Lucy: Quick Post basic edit shipped r19; PR #87 review/caption, PR #78 connection state.
+- Lucy: Quick Post basic edit shipped r19; delivery review PR #95 merged 2026-12-19; minor UI polish scoped PR next from latest main (Bani approved), Friday reviews.
 
 - [x] sophi/r8-icons-prep merged queue tick (2026-12-18)
 - [x] sophi/hide-pc-companion merged queue tick (2026-12-18)

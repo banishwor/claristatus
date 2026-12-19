@@ -618,7 +618,7 @@ fun UpdateSettingsRow() {
     var apkUrl by remember { mutableStateOf<String?>(null) }
     var generation by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
-    val dark = isSystemInDarkTheme()
+    val dark = false // forced-light surface
     val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
     val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
     val hairline = if (dark) Color(0xFF2A2A2E) else Color(0xFFECECEE)

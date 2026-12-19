@@ -271,7 +271,7 @@ private fun EditorIndependentSettings(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onHome)
-    val dark = isSystemInDarkTheme()
+    val dark = false // forced-light surface
     val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
     val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
     Column(
@@ -321,7 +321,7 @@ private fun EditorIndependentSettings(
 /** Muted section label matching the library Settings tab. */
 @Composable
 private fun SettingsSectionNative(label: String) {
-    val muted = if (isSystemInDarkTheme()) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
+    val muted = Color(0xFF8A8B91)
     Text(
         label, color = muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 4.dp)
@@ -342,7 +342,7 @@ private fun LicencesRows() {
     }
     var expanded by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<String?>(null) }
-    val muted = if (isSystemInDarkTheme()) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
+    val muted = Color(0xFF8A8B91)
     SettingsRowNative(label = "Licences", value = null) {
         expanded = !expanded
         if (!expanded) open = null
@@ -539,7 +539,7 @@ private fun AccountSettingsRows(connection: HomeConnection, onLink: () -> Unit) 
 /** One Settings row matching CapCraft's SettingRow (60dp, hairline). */
 @Composable
 private fun SettingsRowNative(label: String, value: String?, onClick: (() -> Unit)?) {
-    val dark = isSystemInDarkTheme()
+    val dark = false // forced-light surface
     val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
     val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
     val hairline = if (dark) Color(0xFF2A2A2E) else Color(0xFFECECEE)
@@ -568,7 +568,7 @@ private fun AboutClariStatus() {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull() ?: "?"
     }
-    val dark = isSystemInDarkTheme()
+    val dark = false // forced-light surface
     val ink = if (dark) Color(0xFFF2F2F2) else Color(0xFF161823)
     val muted = if (dark) Color(0xFF9A9BA1) else Color(0xFF8A8B91)
     Column(

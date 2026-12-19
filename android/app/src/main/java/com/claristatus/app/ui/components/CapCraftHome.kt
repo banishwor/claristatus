@@ -66,7 +66,7 @@ fun CapCraftHome(
     // Home draws behind the bars and applies its own vertical insets once.
     // The editor and other tabs retain the original scaffold padding.
     val homeModifier = if (tab == 0) Modifier.fillMaxSize().background(Color.White)
-        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else modifier
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else Modifier.background(Color.White).then(modifier)
 
     LaunchedEffect(Unit) {
         EngineReady.state.value = CapCraftEngine.init(context).await()

@@ -83,6 +83,15 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             ClariStatusTheme {
+                // CI-only, app-private synthetic clip. The emulator has no WhatsApp JNI.
+                if (BuildConfig.CONNECTION_WALK && intent.hasExtra("delivery_walk")) {
+                    val clip = java.io.File(filesDir,"delivery-walk.mp4")
+                    val mode = intent.getStringExtra("delivery_walk")
+                    val part = RustPostPart(clip,0L,0,0)
+                    RustPostDialog(if (mode=="parts") listOf(part,part) else listOf(part),
+                        onDismiss={ finish() },dark=mode=="editor")
+                    return@ClariStatusTheme
+                }
                 val viewModel: MainViewModel = viewModel()
                 var pendingCapCraftEdit by remember { mutableStateOf(false) }
                 LaunchedEffect(newShareUri) {
@@ -153,9 +162,6 @@ class MainActivity : ComponentActivity() {
                 val isPreparingCapCraftExport by viewModel.isPreparingCapCraftExport.collectAsState()
                 val editSourceUri by viewModel.editSourceUri.collectAsState()
                 val editSourceTrimRange by viewModel.editSourceTrimRange.collectAsState()
-                // Combined build: parts queued for on-phone Rust posting.
-                var rustPostParts by remember(quickPick) { mutableStateOf<List<RustPostPart>?>(null) }
-
                 val photoPickerLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.PickVisualMedia()
                 ) { uri ->
@@ -695,46 +701,23 @@ class MainActivity : ComponentActivity() {
                                     onCancel = { viewModel.cancelCompression() }
                                 )
                             }
-                            is TranscodeState.BatchSuccess -> {
-                                BatchExportSuccessDialog(
-                                    batchState = state,
-                                    onShareSinglePart = { file -> viewModel.shareSinglePart(context, file) },
-                                    onPostAllViaRust = {
-                                        val (w, h) = com.claristatus.app.domain.TargetConfigResolver
-                                            .calculateTargetDimensions(0, 0, state.preset.maxEdge)
-                                        rustPostParts = state.completedParts
-                                            .mapNotNull { segment ->
-                                                segment.outputFile?.let { file ->
-                                                    RustPostPart(file, segment.trimRange.durationMs, w, h)
-                                                }
-                                            }
-                                    },
-                                    onPostPartViaRust = { segment ->
-                                        segment.outputFile?.let { file ->
-                                            val (w, h) = com.claristatus.app.domain.TargetConfigResolver
-                                                .calculateTargetDimensions(0, 0, state.preset.maxEdge)
-                                            rustPostParts = listOf(
-                                                RustPostPart(file, segment.trimRange.durationMs, w, h)
-                                            )
-                                        }
-                                    },
-                                    onDone = { viewModel.reset() }
-                                )
-                            }
-                            is TranscodeState.Success -> {
-                                ExportSuccessDialog(
-                                    successState = state,
-                                    originalSizeBytes = metadata?.fileSizeBytes ?: 0L,
-                                    onShare = { viewModel.shareSinglePart(context, state.outputFile) },
-                                    onPostViaRust = {
-                                        val (w, h) = com.claristatus.app.domain.TargetConfigResolver
-                                            .calculateTargetDimensions(0, 0, state.preset.maxEdge)
-                                        rustPostParts = listOf(
-                                            RustPostPart(state.outputFile, state.durationMs, w, h)
-                                        )
-                                    },
-                                    onDone = { viewModel.reset() }
-                                )
+                            is TranscodeState.BatchSuccess, is TranscodeState.Success -> key(state) {
+                                val originalPick = remember { quickPick }
+                                val parts = remember(state) {
+                                    when (state) {
+                                        is TranscodeState.BatchSuccess -> state.completedParts.mapNotNull { segment ->
+                                            segment.outputFile?.let { RustPostPart(it,segment.trimRange.durationMs,0,0) }
+                                        }.takeIf { it.size == state.completedParts.size }.orEmpty()
+                                        is TranscodeState.Success -> listOf(RustPostPart(state.outputFile,state.durationMs,0,0))
+                                        else -> emptyList()
+                                    }
+                                }
+                                if (parts.isEmpty()) AlertDialog(onDismissRequest={ viewModel.cancelCompression() },
+                                    title={ Text("Missing video part") },text={ Text("Prepare the video again.") },
+                                    confirmButton={ TextButton(onClick={ viewModel.cancelCompression() }) { Text("Back") } })
+                                else if (originalPick === quickPick) RustPostDialog(parts,
+                                    onDismiss={ viewModel.cancelCompression() },
+                                    onDeliveredClose={ viewModel.reset() },quick=originalPick)
                             }
                             is TranscodeState.Error -> {
                                 // Themed like the other dialogs (A5), with a
@@ -777,13 +760,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                rustPostParts?.let { parts ->
-                    RustPostDialog(
-                        parts = parts,
-                        onDismiss = { rustPostParts = null },
-                        quick = quickPick
-                    )
-                }
+
             }
         }
     }

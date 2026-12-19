@@ -579,6 +579,7 @@ private fun AccountSettingsRows(connection: HomeConnection, onLink: () -> Unit) 
                     confirmLogout = false
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) {
+                            DeliveryMemory.clear(context)
                             val r = nativeCall { WaSpike.nativeLogout() }
                             val deleted = listOf("", "-wal", "-shm", "-journal").all {
                                 val f = File(dbPath + it); !f.exists() || f.delete()
@@ -692,6 +693,7 @@ private fun rememberWhatsAppPhase(): String {
         var connectedOnce = false
         while (true) {
             phase = poll()
+            if (phase == "logged-out") withContext(Dispatchers.IO) { DeliveryMemory.clear(context) }
             WhatsAppPhaseCache.lastKnown = phase
             if (phase == "connected") connectedOnce = true
             if (shouldRestartSession(

@@ -97,22 +97,6 @@ internal fun RustPostDialog(
     var pairCode by remember { mutableStateOf("") }
     var stateRaw by remember { mutableStateOf("") }
     var audienceRaw by remember { mutableStateOf("") }
-    var posting by remember { mutableStateOf(false) }
-    var deliveryNotice by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<String>>(emptyList()) }
-    // Parts that already landed this dialog session. Retry resumes from
-    // the first unposted part; posted parts are never re-sent (duplicate
-    // statuses). Remember-only: rotation loses it, known limitation.
-    var postedParts by remember { mutableStateOf<Set<Int>>(emptySet()) }
-    var contacts by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    var showContacts by remember { mutableStateOf(false) }
-    var contactQuery by remember { mutableStateOf("") }
-    var manualNumber by remember { mutableStateOf("+91") }
-    var manualError by remember { mutableStateOf<String?>(null) }
-    var confirmContact by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var sentToContact by remember { mutableStateOf<Map<String, Set<Int>>>(emptyMap()) }
-    var sentCaptionToContact by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-
     fun apply(result: NativeResult, onOk: (String) -> Unit) {
         when (result) {
             is NativeResult.Ok -> onOk(result.value)
@@ -124,9 +108,10 @@ internal fun RustPostDialog(
     // Resume any persisted session on open, then poll phase / pair code /
     // audience counts once a second. All native calls off the main thread.
     LaunchedEffect(Unit) {
-        if (pairingOnly && com.claristatus.app.BuildConfig.CONNECTION_WALK) {
+        if (com.claristatus.app.BuildConfig.CONNECTION_WALK) {
             while (true) {
                 stateRaw = "phase=" + withContext(Dispatchers.IO) { walkPhase(context) }
+                if (!pairingOnly) audienceRaw = "audience_observed=true fail_closed=false audience_mode=allow_list audience_user_count=2"
                 delay(300)
             }
         }
@@ -160,51 +145,31 @@ internal fun RustPostDialog(
     val failClosed = kv(audienceRaw, "fail_closed") != "false"
     val audienceMode = kv(audienceRaw, "audience_mode") ?: "unknown"
     val audienceCount = kv(audienceRaw, "audience_user_count") ?: "?"
-    val allPosted = parts.isNotEmpty() && postedParts.size >= parts.size
-    val canPost = !libMissing && !posting && connected &&
-        audienceObserved && !failClosed && !allPosted
-
-    val review = quick != null && connected && !libMissing && parts.isNotEmpty()
-    val primaryText = if (review) ink else TextPrimary
-    val secondaryText = if (review) Color(0xff526261) else TextSecondary
-    val closeDialog = if (allPosted || sentToContact.values.any { it.isNotEmpty() && it.size == parts.size })
-        onDeliveredClose ?: onDismiss else onDismiss
-    Dialog(onDismissRequest = { if (!posting) closeDialog() },
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = !review)) {
-        MaterialTheme(colorScheme = if (review) lightColorScheme(primary = Color(0xff006b49),
-            surface = Color.White, onSurface = ink) else MaterialTheme.colorScheme) {
-        Surface(
-            shape = RoundedCornerShape(if (review) 0.dp else 24.dp),
-            color = if (review) Color.White else ObsidianSurface,
-            border = if (review) null else BorderStroke(1.dp, ObsidianBorder),
-            modifier = if (review) Modifier.fillMaxSize().imePadding() else Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (review && quick != null) {
-                    QuickReview(parts, quick.quality.label, quick.caption, { quick.caption = it },
-                        postedParts.size, posting, closeDialog, captionLocked = postedParts.isNotEmpty())
-                } else {
-                    Text(
-                        if (pairingOnly) "Link WhatsApp" else "Post to WhatsApp Status",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = primaryText,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        if (pairingOnly) "Pair this phone with WhatsApp."
-                        else if (parts.size == 1) "Converted file posts as-is."
-                        else "${parts.size} parts post in order, as converted.",
-                        color = secondaryText,
-                        fontSize = 13.sp
-                    )
-
-                }
+    LaunchedEffect(phase) {
+        if (phase == "logged-out") withContext(Dispatchers.IO) { DeliveryMemory.clear(context) }
+    }
+    if (!pairingOnly && parts.isNotEmpty()) {
+        key(parts,quick) {
+            val original = remember { quick?.edit }
+            var linking by remember { mutableStateOf(false) }
+            DeliveryReview(parts,dark,connected && !libMissing,
+                confirmedAudience(audienceObserved,failClosed,audienceMode,audienceCount),
+                onDismiss,onDeliveredClose ?: onDismiss,
+                valid={ quick == null || (quick.active && quick.edit == original) },
+                quick=quick, link=if (connection.canStartPairing) ({ linking=true }) else null)
+            if (linking) RustPostDialog(emptyList(),{linking=false},pairingOnly=true,onLinked={linking=false})
+        }
+        return
+    }
+    val primaryText = TextPrimary
+    val secondaryText = TextSecondary
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape=RoundedCornerShape(24.dp),color=ObsidianSurface,
+            border=BorderStroke(1.dp,ObsidianBorder),modifier=Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp),
+                verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                Text("Link WhatsApp",style=MaterialTheme.typography.titleLarge,color=primaryText,fontWeight=FontWeight.Bold)
+                Text("Pair this phone with WhatsApp.",color=secondaryText,fontSize=13.sp)
                 if (libMissing) {
                     Text(
                         "On-phone posting is not in this build (native lib " +
@@ -265,6 +230,7 @@ internal fun RustPostDialog(
                                             if (!homeConnection(phaseAfterPoll(kv(raw, "phase"))).canStartPairing) {
                                                 NativeResult.Failed("Session changed. Check the current status.")
                                             } else {
+                                                DeliveryMemory.clear(context)
                                                 prefs.edit().putString("phone", digits).apply()
                                                 nativeCall { WaSpike.nativeStart(dbPath, digits) }
                                             }
@@ -280,8 +246,8 @@ internal fun RustPostDialog(
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (review) green else EmeraldPrimary,
-                            contentColor = if (review) ink else ObsidianBackground
+                            containerColor = EmeraldPrimary,
+                            contentColor = ObsidianBackground
                         )
                     ) { Text("Start pairing", fontWeight = FontWeight.Bold) }
 
@@ -306,184 +272,8 @@ internal fun RustPostDialog(
                     if (startResult.isNotEmpty() && startResult != "ok") {
                         MonoText("start: $startResult")
                     }
-                } else if (!review || !allPosted) {
-                    // Connected: audience guard, fail-closed, counts only.
-                    Text(
-                        if (review) "Status audience · $audienceCount people" else "Connected. Audience: $audienceMode, $audienceCount people",
-                        color = primaryText,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (!audienceObserved || failClosed) {
-                        Text(
-                            "Audience not confirmed yet — posting stays " +
-                                "blocked until it is (fail-closed).",
-                            color = if (review) Color(0xff854000) else WarningYellow,
-                            fontSize = 13.sp
-                        )
-                    }
-                    if (!pairingOnly) {
-                    Button(
-                        onClick = {
-                            if (posting || quick?.active == false) return@Button
-                            val caption = quick?.caption.orEmpty()
-                            posting = true
-                            scope.launch {
-                                val out = results.toMutableList()
-                                // Sequential, in part order, resuming from
-                                // the first unposted part; stop at the
-                                // first failure. Posted parts are skipped
-                                // so a retry never duplicates one that
-                                // already landed.
-                                for ((index, part) in parts.withIndex()) {
-                                    if (index in postedParts) continue
-                                    if (quick?.active == false) break
-                                    val evidence = postPart(context, part, captionForPart(caption, index))
-                                    if (quick != null) {
-                                        if (!evidence.startsWith("ok ")) {
-                                            deliveryNotice = "Part ${index + 1} wasn’t confirmed. Check WhatsApp before retrying."
-                                            break
-                                        }
-                                        deliveryNotice = "Posted · ${index + 1} of ${parts.size}"
-                                    } else {
-                                        out += "Part ${index + 1}/${parts.size}: $evidence"
-                                        results = out.toList()
-                                        if (evidence.startsWith("error")) break
-                                    }
-                                    postedParts = postedParts + index
-                                }
-                                posting = false
-                            }
-                        },
-                        enabled = canPost,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (review) green else EmeraldPrimary,
-                            contentColor = if (review) ink else ObsidianBackground
-                        )
-                    ) {
-                        Text(
-                            when {
-                                posting -> "Posting…"
-                                allPosted -> "Posted"
-                                postedParts.isNotEmpty() ->
-                                    "Resume posting (part ${postedParts.size + 1}/${parts.size})"
-                                else -> "Post to Status"
-                            },
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    // Send HD to a synced contact (same file, no re-encode).
-                    TextButton(
-                        onClick = {
-                            showContacts = !showContacts
-                            if (showContacts) scope.launch {
-                                val raw = withContext(Dispatchers.IO) {
-                                    nativeCall { WaSpike.nativeContacts() }
-                                }
-                                contacts = when (raw) {
-                                    is NativeResult.Ok -> parseContacts(raw.value)
-                                    else -> emptyList()
-                                }
-                            }
-                        },
-                        enabled = !posting,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (review) "Send HD" else "Send HD to contact", color = primaryText) }
-                    if (showContacts) {
-                        if (contacts.isEmpty()) {
-                            Text(
-                                "No synced contacts yet — type a number below or wait for sync.",
-                                color = if (review) Color(0xff854000) else WarningYellow, fontSize = 13.sp
-                            )
-                        }
-                        Text("${contacts.size} synced contacts", color = secondaryText, fontSize = 12.sp)
-                        OutlinedTextField(value = contactQuery, onValueChange = { contactQuery = it },
-                            label = { Text("Search contacts") }, singleLine = true,
-                            modifier = Modifier.fillMaxWidth())
-                        OutlinedTextField(value = manualNumber, onValueChange = { manualNumber = it; manualError = null; confirmContact = null },
-                            label = { Text("Or type number with country code") }, singleLine = true,
-                            modifier = Modifier.fillMaxWidth())
-                        TextButton(onClick = {
-                            val n = com.claristatus.app.domain.PhoneNormaliser.normalise(manualNumber)
-                            if (n is com.claristatus.app.domain.NormalisedPhone.Ok) {
-                                scope.launch {
-                                    val h = withContext(Dispatchers.IO) { nativeCall { WaSpike.nativeRegisterManualContact(n.e164Digits) } }
-                                    if (h is NativeResult.Ok && !h.value.startsWith("error") && (com.claristatus.app.domain.PhoneNormaliser.normalise(manualNumber) as? com.claristatus.app.domain.NormalisedPhone.Ok)?.e164Digits == n.e164Digits) confirmContact = h.value to n.e164Digits
-                                    else if ((com.claristatus.app.domain.PhoneNormaliser.normalise(manualNumber) as? com.claristatus.app.domain.NormalisedPhone.Ok)?.e164Digits == n.e164Digits) manualError = "Could not register number — check connection"
-                                }
-                            } else manualError = "Invalid number — include country code"
-                        }, enabled = !posting, modifier = Modifier.fillMaxWidth()) { Text("Use typed number", color = primaryText) }
-                        manualError?.let { Text(it, color = ErrorRed, fontSize = 13.sp) }
-                        contacts.filter { it.second.contains(contactQuery, ignoreCase = true) }.forEach { contact ->
-                            TextButton(
-                                onClick = { confirmContact = contact },
-                                enabled = !posting,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(contact.second, color = primaryText) }
-                        }
-                    }
-                    confirmContact?.let { contact ->
-                        if (0 in (sentToContact[contact.first] ?: emptySet()))
-                            Text("Caption already sent to this contact: \"${sentCaptionToContact[contact.first].orEmpty()}\" — retry resumes remaining parts, caption unchanged.", color = secondaryText, fontSize = 13.sp)
-                        Text(
-                            "Send HD to ${contact.second}?",
-                            color = primaryText, fontWeight = FontWeight.Bold
-                        )
-                        Button(
-                            onClick = {
-                                if (posting || quick?.active == false) return@Button
-                                val caption = quick?.caption.orEmpty()
-                                posting = true
-                                scope.launch {
-                                    val out = results.toMutableList()
-                                    val already = sentToContact[contact.first] ?: emptySet()
-                                    val effectiveCaption = if (0 in already) sentCaptionToContact[contact.first] ?: caption else caption
-                                    for ((index, part) in parts.withIndex()) {
-                                        if (index in already) continue
-                                        if (quick?.active == false) break
-                                        val evidence = sendPartToContact(context, part, contact.first, captionForPart(effectiveCaption, index))
-                                        if (quick != null) {
-                                            if (!evidence.startsWith("ok ")) {
-                                                deliveryNotice = "Part ${index + 1} wasn’t confirmed. Check WhatsApp before retrying."
-                                                break
-                                            }
-                                            deliveryNotice = "Sent HD · ${index + 1} of ${parts.size}"
-                                        } else {
-                                            out += "Part ${index + 1}/${parts.size} to ${contact.second}: $evidence"
-                                            results = out.toList()
-                                            if (evidence.startsWith("error")) break
-                                        }
-                                        sentToContact = sentToContact +
-                                            (contact.first to ((sentToContact[contact.first] ?: emptySet()) + index))
-                                        if (index == 0) sentCaptionToContact = sentCaptionToContact + (contact.first to effectiveCaption)
-                                    }
-                                    posting = false
-                                    confirmContact = null
-                                }
-                            },
-                            enabled = !posting,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (review) green else EmeraldPrimary,
-                                contentColor = if (review) ink else ObsidianBackground
-                            )
-                        ) { Text("Confirm send", fontWeight = FontWeight.Bold) }
-                    }
-                    }
                 }
-
-                if (review) {
-                    if (!posting && !allPosted && deliveryNotice.isNotEmpty()) Text(deliveryNotice)
-                } else results.forEach { MonoText(it) }
-
-                TextButton(
-                    onClick = closeDialog,
-                    enabled = !posting,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (review && allPosted) "Done" else "Close", color = secondaryText) }
-                }
+                TextButton(onClick=onDismiss,modifier=Modifier.fillMaxWidth()) { Text("Close",color=secondaryText) }
             }
         }
     }
@@ -756,6 +546,7 @@ fun SessionHealthCard() {
             if (connection.canLogout) TextButton(onClick = {
                 scope.launch {
                     val ok = withContext(Dispatchers.IO) {
+                        DeliveryMemory.clear(context)
                         val r = nativeCall { WaSpike.nativeLogout() }
                         val deleted = listOf("", "-wal", "-shm", "-journal").all {
                             val f = java.io.File(dbPath + it); !f.exists() || f.delete()

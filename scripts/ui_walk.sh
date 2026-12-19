@@ -788,7 +788,43 @@ walk_classic_framing() {
 }
 
 walk_classic_framing || { log "CLASSIC_FRAMING=0"; exit 1; }
+# Private synthetic video and UI-only connection state. Never press a delivery action.
+adb shell -T run-as "$PKG" sh -c "'cat > files/delivery-walk.mp4'" < /tmp/claristatus_test.mp4 || exit 1
+walk_phase connected
+delivery_capture() {
+  local mode="$1" prefix="$2"
+  adb shell am force-stop "$PKG"
+  adb shell am start -W -n "$PKG/com.claristatus.app.MainActivity" --es delivery_walk "$mode" || exit 1
+  require_ui "Ready to post"
+  sleep 3
+  shot "${prefix}_$mode"; dumpwin "${prefix}_$mode"
+  grep -q 'Ready to post' "emulator_dumps/${prefix}_$mode.xml" || exit 1
+  if [ "$mode" = quick ]; then
+    tap_text "Send HD to contact" || exit 1
+    require_ui "Review recipient"
+    sleep 1
+    shot "${prefix}_recipient"; dumpwin "${prefix}_recipient"
+  elif [ "$mode" = editor ]; then
+    tap_text "Send HD to contact" || exit 1
+    require_ui "Example contact"
+    tap_text "Example contact" || exit 1
+    require_ui "Confirm send HD"
+    sleep 1
+    shot "${prefix}_confirm"; dumpwin "${prefix}_confirm"
+    tap_text "Remove recipient" || exit 1
+    require_ui "Choose recipient"
+  fi
+}
+delivery_capture quick 10_font130
+delivery_capture editor 10_font130
+adb shell am force-stop "$PKG"
 adb shell settings put system font_scale 1.0
+sleep 3
+delivery_capture quick 11_normal
+delivery_capture editor 11_normal
+delivery_capture parts 11_normal
+adb shell am force-stop "$PKG"
+adb shell run-as "$PKG" rm -f files/delivery-walk.mp4
 
 log "WALK DONE"
 ls -la emulator_screenshots/ | tee -a "$LOG"

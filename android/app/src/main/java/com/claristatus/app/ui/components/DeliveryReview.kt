@@ -46,7 +46,8 @@ internal fun videoSummary(info: Triple<Int,Int,Long>?, bytes: Long): String {
             else -> "${it.first} × ${it.second}"
         }
     }
-    return listOfNotNull(format,"%.1f MB".format(bytes/1e6)).joinToString(" · ")
+    val dur = info?.third?.let { val sec=(it/1000).toInt(); "%d:%02d".format(sec/60,sec%60) }
+    return listOfNotNull(format,dur,"%.1f MB".format(bytes/1e6)).joinToString(" · ")
 }
 
 

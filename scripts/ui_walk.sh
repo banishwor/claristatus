@@ -827,12 +827,16 @@ adb shell am force-stop "$PKG"
 adb shell am start -W -n "$PKG/com.claristatus.app.MainActivity" || exit 1
 sleep 5
 shot 12_dark_home; dumpwin 12_dark_home
-tap_text "Projects" || true
+tap_text "Projects" || exit 1
 sleep 2
 shot 12_dark_projects; dumpwin 12_dark_projects
-tap_text "Settings" || true
+tap_text "Settings" || exit 1
 sleep 2
 shot 12_dark_settings; dumpwin 12_dark_settings
+grep -q "Check for updates" emulator_dumps/12_dark_settings.xml || exit 1
+tap_text "Home" || exit 1
+sleep 2
+shot 12_dark_home_return; dumpwin 12_dark_home_return
 adb shell cmd uimode night no
 log "DARK_LEG=1"
 

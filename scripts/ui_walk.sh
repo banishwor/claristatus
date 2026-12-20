@@ -830,7 +830,7 @@ shot 12_dark_home; dumpwin 12_dark_home
 tap_text "Projects" || exit 1
 sleep 2
 shot 12_dark_projects; dumpwin 12_dark_projects
-grep -q "Search projects" emulator_dumps/12_dark_projects.xml || exit 1
+grep -q "Converted videos" emulator_dumps/12_dark_projects.xml || exit 1
 tap_text "Settings" || exit 1
 sleep 2
 shot 12_dark_settings; dumpwin 12_dark_settings

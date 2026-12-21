@@ -14,7 +14,7 @@
 
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >
-> Last updated: 2026-12-19 · Latest release: r20 (versionCode 21) · Main: `8ed34b5` (PR #95 delivery review merged; r21 prep bumps versionCode to 22)
+> Last updated: 2026-12-21 · Latest release: r21 (versionCode 22) · Main: `e692def` (PR #97 light Home merged)
 
 ## What ClariStatus is
 

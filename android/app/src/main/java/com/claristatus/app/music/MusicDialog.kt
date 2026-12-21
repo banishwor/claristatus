@@ -93,9 +93,12 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
     var searching by remember { mutableStateOf(false) }
     var local by remember { mutableStateOf<List<LocalTrack>?>(null) }
     var localPlaying by remember { mutableStateOf<Uri?>(null) }
+    var localTimer by remember { mutableStateOf<Job?>(null) }
     val localPlayer = remember { MediaPlayer() }
-    DisposableEffect(localPlayer) { onDispose { runCatching { localPlayer.release() } } }
+    DisposableEffect(localPlayer) { onDispose { localTimer?.cancel(); runCatching { localPlayer.release() } } }
     fun stopLocal() {
+        localTimer?.cancel()
+        localTimer = null
         runCatching { localPlayer.stop() }
         localPlaying = null
     }
@@ -169,12 +172,13 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
             localPlayer.reset()
             localPlayer.setDataSource(context, track.uri)
             localPlayer.setOnPreparedListener { it.start() }
-            localPlayer.setOnCompletionListener { localPlaying = null }
-            localPlayer.setOnErrorListener { _, _, _ -> localPlaying = null; true }
+            localPlayer.setOnCompletionListener { localTimer?.cancel(); localTimer = null; localPlaying = null }
+            localPlayer.setOnErrorListener { _, _, _ -> localTimer?.cancel(); localTimer = null; localPlaying = null; true }
             localPlayer.prepareAsync()
             localPlaying = track.uri
-            scope.launch { delay(15_000); if (localPlaying == track.uri) stopLocal() }
-        }.onFailure { localPlaying = null }
+            localTimer?.cancel()
+            localTimer = scope.launch { delay(15_000); if (localPlaying == track.uri) stopLocal() }
+        }.onFailure { localTimer?.cancel(); localTimer = null; localPlaying = null }
     }
     LaunchedEffect(ready) {
         if (ready == null) saved = withContext(Dispatchers.IO) { savedTracks(dir) }

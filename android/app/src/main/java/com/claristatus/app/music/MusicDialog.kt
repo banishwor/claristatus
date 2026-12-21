@@ -259,7 +259,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                     TabRow(selectedTabIndex = tab) {
                         listOf("Search", "Downloaded", "Local").forEachIndexed { index, label ->
                             Tab(selected = tab == index, onClick = { stopPreview(); tab = index },
-                                text = { Text(label) })
+                                text = { Text(label, maxLines = 1, softWrap = false) })
                         }
                     }
                         OutlinedTextField(query, { stopPreview(); query = it.take(160); if (query.trim().length < 2) results = emptyList(); error = null },

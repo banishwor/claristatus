@@ -134,7 +134,7 @@ jobs:
           distinct=$(md5sum emulator_screenshots/*.png 2>/dev/null | awk '{print $1}' | sort -u | wc -l)
           echo "screenshots: total=$total distinct=$distinct"
           cat nav_log.txt || true
-          for name in 04_quick_youtube 08d_quick_font130_youtube; do
+          for name in 04_quick_music_page 08d_quick_font130_music_page; do
             test -s "emulator_screenshots/$name.png" || exit 1
             grep -q "Song or artist" "emulator_dumps/$name.xml" || exit 1
           done

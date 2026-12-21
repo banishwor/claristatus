@@ -12,7 +12,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import java.io.File
 import kotlinx.coroutines.*
 
-/** One short audition at a time. A local file wins even with no network. */
+/** One full audition at a time. A local file wins even with no network. */
 @Composable
 internal fun Listen(track: Track, dir: File, stop: () -> Unit, started: () -> Unit, failed: () -> Unit) {
     val context = LocalContext.current
@@ -40,9 +40,8 @@ internal fun Listen(track: Track, dir: File, stop: () -> Unit, started: () -> Un
         try {
             val file = withContext(Dispatchers.IO) { cachedAudio(dir,track.id) { duration(it) >= 1000 } }
             local = file != null
-            val clip = MediaItem.ClippingConfiguration.Builder().setEndPositionMs(15_000).build()
             val item = MediaItem.Builder()
-            if (file != null) player.setMediaItem(item.setClippingConfiguration(clip).setUri(Uri.fromFile(file)).build())
+            if (file != null) player.setMediaItem(item.setUri(Uri.fromFile(file)).build())
             else {
                 val source = withContext(Dispatchers.IO) {
                     AndroidMusic.install(context.applicationContext)
@@ -52,7 +51,7 @@ internal fun Listen(track: Track, dir: File, stop: () -> Unit, started: () -> Un
                     .setDefaultRequestProperties(source.headers)
                 val stream = ProgressiveMediaSource.Factory(http).createMediaSource(
                     item.setUri(source.url).setMimeType(if (source.ext == "webm") "audio/webm" else "audio/mp4").build())
-                player.setMediaSource(androidx.media3.exoplayer.source.ClippingMediaSource(stream,0L,15_000_000L))
+                player.setMediaSource(stream)
             }
             player.prepare()
             player.play()

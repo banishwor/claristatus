@@ -1,8 +1,6 @@
 package com.claristatus.app.ui.components
 
 import android.graphics.Bitmap
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -63,9 +61,6 @@ internal fun QuickDock(pick: QuickPick) {
 @Composable
 internal fun QuickControls(pick: QuickPick, player: Playback, guides: Boolean, toggleGuides: () -> Unit) {
     val e = pick.edit
-    val music = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && pick.active) pick.edit = pick.edit.copy(music = uri.toString(), musicOffsetUs = 0, musicTitle = null, selection = null)
-    }
     val sample = Filmstrip(pick, player)
     Column(Modifier.fillMaxWidth().background(Palette.Timeline).heightIn(max = if (pick.tool == 4 && e.selection != null) 204.dp else 172.dp)
         .verticalScroll(key(pick.tool) { rememberScrollState() }).padding(horizontal = 14.dp, vertical = if (compactStage) 0.dp else 4.dp)) {
@@ -181,12 +176,9 @@ internal fun QuickControls(pick: QuickPick, player: Playback, guides: Boolean, t
                         TextButton(onClick = { showMusic(true) }) { Text("Adjust", color = aqua) }
                     } else {
                         Box(Modifier.weight(1f).background(well, RoundedCornerShape(10.dp)).heightIn(min = 48.dp)
-                            .clickable { player.playing = false; music.launch(arrayOf("audio/*")) },
+                            .clickable { showMusic(false) },
                             contentAlignment = Alignment.Center) {
-                            Text(if (e.music == null) "＋ Phone" else "Change", color = aqua, fontSize = 13.sp)
-                        }
-                        TextButton(onClick = { showMusic(false) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("Songs", color = aqua)
+                            Text(if (e.music == null) "＋ Music" else "Change", color = aqua, fontSize = 13.sp)
                         }
                     }
                     if (e.music != null) IconButton(onClick = { pick.edit = e.copy(music = null, musicOffsetUs = 0, musicTitle = null, selection = null) },

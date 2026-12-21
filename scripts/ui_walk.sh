@@ -521,7 +521,7 @@ walk_quick_edit() {
     sleep 2
     shot "${prefix}_$tool"; dumpwin "${prefix}_$tool"
     if [ "$tool" = "Music" ]; then
-      tap_text "Songs" || { log "Missing Songs option"; exit 1; }
+      tap_text "＋ Music" || { log "Missing Music option"; exit 1; }
       sleep 1
       shot "${prefix}_music_page"; dumpwin "${prefix}_music_page"
       grep -q "Song or artist" "emulator_dumps/${prefix}_music_page.xml" || exit 1

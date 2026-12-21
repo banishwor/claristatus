@@ -104,6 +104,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
     var previewError by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableIntStateOf(0) } // Search | Downloaded | Local
     var searching by remember { mutableStateOf(false) }
+    var suggested by remember { mutableStateOf(false) }
     var local by remember { mutableStateOf<List<LocalTrack>?>(null) }
     var localPlaying by remember { mutableStateOf<Uri?>(null) }
     var localTimer by remember { mutableStateOf<Job?>(null) }
@@ -167,6 +168,22 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
     LaunchedEffect(tab, allowed) {
         if (tab == 2 && allowed && local == null)
             local = withContext(Dispatchers.IO) { runCatching { localTracks(context) }.getOrDefault(emptyList()) }
+    }
+    // Suggested songs on first open, before any typing.
+    LaunchedEffect(Unit) {
+        if (ready != null) return@LaunchedEffect
+        searching = true
+        try {
+            val found = withContext(Dispatchers.IO) { searchSongs("", trending = true) }
+            if (query.isEmpty() && results.isEmpty()) { results = found; suggested = found.isNotEmpty() }
+            val cached = withContext(Dispatchers.IO) {
+                found.filter { cachedAudio(dir, it.id) { f -> duration(f) >= 1000 } != null }
+                    .onEach { rememberTrack(dir, it) }
+            }
+            saved = (cached + saved).distinctBy { it.id }
+        } catch (cancel: CancellationException) { throw cancel }
+        catch (_: Exception) { /* suggestions fail quietly; search still works */ }
+        finally { searching = false }
     }
     // Live suggestions: search as the user types, debounced; explicit Search saves the recent query.
     LaunchedEffect(query, tab) {
@@ -239,8 +256,6 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
             localPlayer.setOnErrorListener { _, _, _ -> localTimer?.cancel(); localTimer = null; abandonFocus(); localPlaying = null; true }
             localPlayer.prepareAsync()
             localPlaying = track.uri
-            localTimer?.cancel()
-            localTimer = scope.launch { delay(15_000); if (localPlaying == track.uri) stopLocal() }
         }.onFailure { localTimer?.cancel(); localTimer = null; abandonFocus(); localPlaying = null }
     }
     LaunchedEffect(ready) {
@@ -335,7 +350,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                             }
                         }
                     }
-                        OutlinedTextField(query, { stopPreview(); query = it.take(160); if (query.trim().length < 2) results = emptyList(); error = null },
+                        OutlinedTextField(query, { stopPreview(); suggested = false; query = it.take(160); if (query.trim().length < 2) results = emptyList(); error = null },
                             Modifier.fillMaxWidth(), enabled = busy == null, singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { if (tab == 0) request(null) }),
@@ -345,8 +360,8 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                             })
                         Text(when (tab) {
                             1 -> "Songs already on this phone. Use reuses them, no download."
-                            2 -> "Music on this phone. Play a 15-second preview before using."
-                            else -> "Suggestions appear as you type. Play a 15-second preview; Use saves new songs. Choose music you have permission to use."
+                            2 -> "Music on this phone. Play the full preview before using."
+                            else -> "Suggested songs first; more appear as you type. Play the full preview; Use saves new songs. Choose music you have permission to use."
                         }, style = MaterialTheme.typography.bodySmall)
                         if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
                         if (busy != null) {
@@ -380,6 +395,8 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                                     }
                                 }
                             }
+                            if (tab == 0 && suggested && results.isNotEmpty() && query.isEmpty())
+                                item { Text("Suggested songs", style = MaterialTheme.typography.titleSmall) }
                             val matches = saved.filter { it.title.contains(query.trim(),true) || it.artist.contains(query.trim(),true) }
                             val rows = when (tab) { 1 -> matches; 2 -> emptyList(); else -> results }
                             if (tab == 1 && matches.isEmpty() && busy == null)

@@ -122,22 +122,91 @@ dismiss_permission() {
   fi
 }
 
-# First launch shows the one-time risk notice over home. Screenshot
-# it once (that is its visual proof), then acknowledge so the walk
-# can reach Quick Post. Later launches never show it again.
-RISK_SHOT_DONE=""
-dismiss_risk_notice() {
+# Exactly-once proof for the first-run risk notice (Lucy/Jarvis spec):
+# on fresh data the warning + "I understand" are REQUIRED (the walk
+# fails if either is missing — no capture-if-seen), then after
+# acknowledging, a force-stop/reopen must NOT show it again, with no
+# auto-dismiss anywhere that could mask a repeat. Once acknowledged,
+# wait_for_app asserts absence on every poll, so a reappearance in
+# any later leg (font130, dark, ...) also fails the walk hard.
+RISK_ACKED=""
+risk_notice_present() {
+  grep -q "Use at your own risk" /tmp/dump.xml 2>/dev/null
+}
+assert_risk_notice_absent() {
   grab_dump
-  if grep -q "Use at your own risk" /tmp/dump.xml 2>/dev/null; then
-    if [ -z "$RISK_SHOT_DONE" ]; then
-      shot 00_first_run_risk
-      dumpwin 00_first_run_risk
-      RISK_SHOT_DONE=1
-    fi
-    log "First-run risk notice present — tapping I understand"
-    tap_text "I understand" || true
-    sleep 2
+  if risk_notice_present; then
+    shot 00_risk_notice_reappeared
+    dumpwin 00_risk_notice_reappeared
+    log "WALK FAILED: first-run risk notice present after acknowledgement"
+    exit 1
   fi
+}
+prove_risk_notice_exactly_once() {
+  local i=0
+  # Fresh data is guaranteed by the pm clear before first launch.
+  while [ $i -lt 18 ]; do
+    dismiss_anr || true
+    dismiss_permission
+    grab_dump
+    if risk_notice_present; then break; fi
+    log "waiting for first-run risk notice (attempt $i)"
+    sleep 5
+    i=$((i + 1))
+  done
+  if ! risk_notice_present; then
+    shot 00_first_run_risk_missing
+    dumpwin 00_first_run_risk_missing
+    log "WALK FAILED: first-run risk notice not shown on fresh data"
+    exit 1
+  fi
+  if ! grep -q "I understand" /tmp/dump.xml 2>/dev/null; then
+    shot 00_first_run_risk_missing
+    dumpwin 00_first_run_risk_missing
+    log "WALK FAILED: risk notice shown without I understand button"
+    exit 1
+  fi
+  shot 00_first_run_risk
+  dumpwin 00_first_run_risk
+  log "RISK_NOTICE_FRESH=1 warning + I understand required on fresh data"
+  if ! tap_text "I understand"; then
+    log "WALK FAILED: I understand not tappable on risk notice"
+    exit 1
+  fi
+  sleep 2
+  assert_risk_notice_absent
+  RISK_ACKED=1
+  # Force-stop and reopen with NO auto-dismiss: wait_for_app now
+  # asserts the notice is absent instead of tapping it away.
+  adb shell am force-stop "$PKG"
+  sleep 2
+  if ! launch_app; then
+    shot 00_risk_reopen_launch_failed
+    dumpwin 00_risk_reopen_launch_failed
+    log "WALK FAILED: could not relaunch $PKG for risk-notice reopen check"
+    exit 1
+  fi
+  sleep 7
+  if ! wait_for_app; then
+    shot 00_risk_reopen_not_ready
+    dumpwin 00_risk_reopen_not_ready
+    log "WALK FAILED: app not ready on reopen after risk acknowledgement"
+    exit 1
+  fi
+  assert_risk_notice_absent
+  shot 00b_risk_absent_reopen
+  dumpwin 00b_risk_absent_reopen
+  if grep -q "Use at your own risk\|I understand" emulator_dumps/00b_risk_absent_reopen.xml 2>/dev/null; then
+    log "WALK FAILED: risk notice in reopen dump after acknowledgement"
+    exit 1
+  fi
+  log "RISK_NOTICE_EXACTLY_ONCE=1 fresh shown, acknowledged, absent after force-stop/reopen"
+  # A true r21 -> new-build upgrade (no data clear) cannot be scripted
+  # in this walk: the walk APK is debug-signed while r21 carries the
+  # persistent release signature, and no r21 APK is present in CI, so
+  # an in-place upgrade install would be rejected. Flag it plainly
+  # for phone proof instead of simulating it.
+  log "RISK_NOTICE_R21_UPGRADE=PHONE_PROOF_REQUIRED debug-signed walk APK + no r21 APK in CI; verify first launch upgrading from r21 without clearing data on a phone"
 }
 
 # Is our activity the resumed one? Used to tell "app never came to
@@ -164,7 +233,11 @@ wait_for_app() {
   while [ $i -lt 18 ]; do
     dismiss_anr || true
     dismiss_permission
-    dismiss_risk_notice
+    # Never auto-dismiss the risk notice: after acknowledgement its
+    # reappearance is an exactly-once failure, not something to tap
+    # away. (Before acknowledgement wait_for_app is not used; the
+    # explicit proof runs first.)
+    if [ -n "$RISK_ACKED" ]; then assert_risk_notice_absent; fi
     grab_dump
     if grep -q "ClariStatus isn't responding\|$PKG isn't responding" /tmp/dump.xml 2>/dev/null; then
       log "APP ANR (ClariStatus) — failing hard"; return 1
@@ -324,6 +397,9 @@ else
 fi
 
 # ---- Launch & home screen (shot names keep the 01-08 numbering) ----
+# Guarantee fresh data for the risk-notice exactly-once proof, even
+# if this emulator previously ran the app (install -r keeps data).
+log "pm clear $PKG -> $(adb shell pm clear "$PKG" 2>&1 | tr -d '\r')"
 if ! launch_app; then
   shot 00_launch_failed
   dumpwin 00_launch_failed
@@ -331,6 +407,7 @@ if ! launch_app; then
   exit 1
 fi
 sleep 7
+prove_risk_notice_exactly_once
 if ! wait_for_app; then
   shot 00_app_not_ready
   dumpwin 00_app_not_ready

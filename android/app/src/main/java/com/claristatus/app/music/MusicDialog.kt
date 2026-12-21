@@ -258,6 +258,38 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
             localPlaying = track.uri
         }.onFailure { localTimer?.cancel(); localTimer = null; abandonFocus(); localPlaying = null }
     }
+    // Browse files: system picker for one audio file, no storage permission needed.
+    val browseFiles = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val track = withContext(Dispatchers.IO) {
+                var name: String? = null
+                runCatching {
+                    context.contentResolver.query(uri,
+                        arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) name = c.getString(0)
+                    }
+                }
+                val reader = MediaMetadataRetriever()
+                try {
+                    reader.setDataSource(context, uri)
+                    LocalTrack(uri,
+                        reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                            ?.takeIf { it.isNotBlank() }
+                            ?: name?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+                            ?: "Audio file",
+                        reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: "",
+                        reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                            ?.toLongOrNull() ?: 0L)
+                } catch (_: Exception) {
+                    LocalTrack(uri, name?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+                        ?: "Audio file", "", 0L)
+                } finally { reader.release() }
+            }
+            useLocal(track)
+        }
+    }
     LaunchedEffect(ready) {
         if (ready == null) saved = withContext(Dispatchers.IO) { savedTracks(dir) }
     }
@@ -360,7 +392,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                             })
                         Text(when (tab) {
                             1 -> "Songs already on this phone. Use reuses them, no download."
-                            2 -> "Music on this phone. Play the full preview before using."
+                            2 -> "Music on this phone, or browse files to pick one. Play the full preview before using."
                             else -> "Suggested songs first; more appear as you type. Play the full preview; Use saves new songs. Choose music you have permission to use."
                         }, style = MaterialTheme.typography.bodySmall)
                         if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -402,6 +434,14 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                             if (tab == 1 && matches.isEmpty() && busy == null)
                                 item { Text("No downloaded songs yet. Search and Use a song to save it here.") }
                             if (tab == 2) {
+                                item {
+                                    OutlinedButton(enabled = busy == null,
+                                        onClick = { stopPreview(); browseFiles.launch(arrayOf("audio/*")) },
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                        Icon(Icons.Default.FolderOpen, null)
+                                        Text("Browse files", Modifier.padding(start = 8.dp))
+                                    }
+                                }
                                 if (!allowed) item {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text("Allow access to the music on this phone to list it here.")

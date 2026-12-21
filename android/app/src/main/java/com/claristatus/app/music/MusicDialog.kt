@@ -12,7 +12,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import android.net.Uri
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -259,13 +264,19 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                         Text("Music", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         TextButton(onClick = close) { Text(if (busy == null) "Close" else "Cancel") }
                     }
-                    Row(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().selectableGroup()) {
                         listOf("Search", "Downloaded", "Local").forEachIndexed { index, label ->
-                            TextButton(onClick = { stopPreview(); tab = index },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 8.dp)) {
+                            val selected = tab == index
+                            Column(Modifier.weight(1f)
+                                .selectable(selected = selected, role = Role.Tab) { stopPreview(); tab = index }
+                                .padding(horizontal = 2.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(label, maxLines = 1, softWrap = false, fontSize = 13.sp,
-                                    color = if (tab == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                                Spacer(Modifier.height(4.dp))
+                                Box(Modifier.height(2.dp).fillMaxWidth(0.6f)
+                                    .background(if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent))
                             }
                         }
                     }

@@ -1,6 +1,15 @@
 package com.claristatus.app.music
 
+import android.Manifest
+import android.content.ContentUris
+import android.content.pm.PackageManager
 import android.media.MediaMetadataRetriever
+import android.media.MediaPlayer
+import android.os.Build
+import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,6 +44,28 @@ internal fun duration(file: File): Long {
 internal data class Ready(val track: Track, val file: File, val ms: Long)
 internal fun time(ms: Long) = "%d:%02d.%01d".format(ms / 60000, ms / 1000 % 60, ms / 100 % 10)
 
+internal data class LocalTrack(val uri: Uri, val title: String, val artist: String, val ms: Long)
+
+internal fun localTracks(context: android.content.Context): List<LocalTrack> {
+    val out = ArrayList<LocalTrack>()
+    val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
+        MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION)
+    context.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection,
+        "${MediaStore.Audio.Media.DURATION} > 0", null,
+        "${MediaStore.Audio.Media.DATE_ADDED} DESC")?.use { c ->
+        val id = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+        val title = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+        val artist = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+        val dur = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+        while (c.moveToNext()) out.add(LocalTrack(
+            ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, c.getLong(id)),
+            c.getString(title)?.takeIf { it.isNotBlank() } ?: "Untitled",
+            c.getString(artist)?.takeIf { it != MediaStore.UNKNOWN_STRING } ?: "",
+            c.getLong(dur)))
+    }
+    return out
+}
+
 @Composable
 internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcraft.ui.editor.SongScene, close: () -> Unit, initial: Selection? = null, use: (Uri, Selection) -> Unit) {
     val context = LocalContext.current
@@ -57,10 +88,89 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
     var listening by remember { mutableStateOf<Track?>(null) }
     var loading by remember { mutableStateOf(false) }
     var previewError by remember { mutableStateOf<String?>(null) }
+    var tab by remember { mutableIntStateOf(0) } // Search | Downloaded | Local
+    var searching by remember { mutableStateOf(false) }
+    var local by remember { mutableStateOf<List<LocalTrack>?>(null) }
+    var localPlaying by remember { mutableStateOf<Uri?>(null) }
+    val localPlayer = remember { MediaPlayer() }
+    DisposableEffect(localPlayer) { onDispose { runCatching { localPlayer.release() } } }
+    fun stopLocal() {
+        runCatching { localPlayer.stop() }
+        localPlaying = null
+    }
     fun stopPreview() {
         listening = null
         loading = false
         previewError = null
+        stopLocal()
+    }
+    val audioPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+        else Manifest.permission.READ_EXTERNAL_STORAGE
+    var allowed by remember { mutableStateOf(
+        ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED) }
+    val askAudio = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed = it }
+    LaunchedEffect(tab, allowed) {
+        if (tab == 2 && allowed && local == null)
+            local = withContext(Dispatchers.IO) { runCatching { localTracks(context) }.getOrDefault(emptyList()) }
+    }
+    // Live suggestions: search as the user types, debounced; explicit Search saves the recent query.
+    LaunchedEffect(query, tab) {
+        val text = query.trim()
+        if (tab != 0 || text.length < 2 || busy != null) return@LaunchedEffect
+        delay(450)
+        searching = true
+        try {
+            val found = withContext(Dispatchers.IO) { searchSongs(text) }
+            if (query.trim() == text) {
+                results = found
+                val cached = withContext(Dispatchers.IO) {
+                    found.filter { cachedAudio(dir, it.id) { f -> duration(f) >= 1000 } != null }
+                        .onEach { rememberTrack(dir, it) }
+                }
+                saved = (cached + saved).distinctBy { it.id }
+            }
+        } catch (cancel: CancellationException) { throw cancel }
+        catch (_: Exception) { /* live suggestions fail quietly; explicit Search reports */ }
+        finally { searching = false }
+    }
+    fun useLocal(track: LocalTrack) {
+        if (busy != null) return
+        stopPreview()
+        error = null
+        busy = track.title
+        scope.launch {
+            try {
+                ready = withContext(Dispatchers.IO) {
+                    val folder = File(context.cacheDir, "local-music").apply { mkdirs() }
+                    val ext = context.contentResolver.getType(track.uri)?.substringAfter('/') ?: "audio"
+                    val file = File(folder, "local-" + track.uri.toString().hashCode().toUInt().toString(16) + "." + ext)
+                    if (!file.isFile || file.length() == 0L) {
+                        val input = context.contentResolver.openInputStream(track.uri)
+                            ?: throw IllegalStateException("Could not open file")
+                        input.use { stream -> file.outputStream().use { stream.copyTo(it) } }
+                    }
+                    val ms = duration(file).takeIf { it >= 1000 } ?: track.ms
+                    Ready(Track("local" + track.uri.toString().hashCode().toUInt().toString(16),
+                        track.title, track.artist), file, ms)
+                }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { error = "Couldn’t load that file. Choose another." }
+            finally { busy = null }
+        }
+    }
+    fun previewLocal(track: LocalTrack) {
+        if (localPlaying == track.uri) { stopLocal(); return }
+        stopPreview()
+        runCatching {
+            localPlayer.reset()
+            localPlayer.setDataSource(context, track.uri)
+            localPlayer.setOnPreparedListener { it.start() }
+            localPlayer.setOnCompletionListener { localPlaying = null }
+            localPlayer.setOnErrorListener { _, _, _ -> localPlaying = null; true }
+            localPlayer.prepareAsync()
+            localPlaying = track.uri
+            scope.launch { delay(15_000); if (localPlaying == track.uri) stopLocal() }
+        }.onFailure { localPlaying = null }
     }
     LaunchedEffect(ready) {
         if (ready == null) saved = withContext(Dispatchers.IO) { savedTracks(dir) }
@@ -135,20 +245,29 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                 } else Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row {
-                        Text("YouTube Music", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        Text("Music", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         TextButton(onClick = close) { Text(if (busy == null) "Close" else "Cancel") }
                     }
-                        OutlinedTextField(query, { stopPreview(); query = it.take(160); error = null; results = emptyList() },
+                    TabRow(selectedTabIndex = tab) {
+                        listOf("Search", "Downloaded", "Local").forEachIndexed { index, label ->
+                            Tab(selected = tab == index, onClick = { stopPreview(); tab = index },
+                                text = { Text(label) })
+                        }
+                    }
+                        OutlinedTextField(query, { stopPreview(); query = it.take(160); error = null },
                             Modifier.fillMaxWidth(), enabled = busy == null, singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { request(null) }),
+                            keyboardActions = KeyboardActions(onSearch = { if (tab == 0) request(null) }),
                             label = { Text("Song or artist") }, trailingIcon = {
-                                TextButton(onClick = { request(null) }, enabled = busy == null && query.isNotBlank()) {
-                                    Text("Search")
-                                }
+                                if (tab == 0) TextButton(onClick = { request(null) },
+                                    enabled = busy == null && query.isNotBlank()) { Text("Search") }
                             })
-                        Text("Play a 15-second preview. Use saves new songs. Choose music you have permission to use.",
-                            style = MaterialTheme.typography.bodySmall)
+                        Text(when (tab) {
+                            1 -> "Songs already on this phone. Use reuses them, no download."
+                            2 -> "Music on this phone. Play a 15-second preview before using."
+                            else -> "Suggestions appear as you type. Play a 15-second preview; Use saves new songs. Choose music you have permission to use."
+                        }, style = MaterialTheme.typography.bodySmall)
+                        if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
                         if (busy != null) {
                             Text(busy.orEmpty())
                             if (fraction > 0f) {
@@ -161,7 +280,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                             OutlinedButton(onClick = { request(failed) }) { Text("Retry") }
                         }
                         LazyColumn(Modifier.weight(1f)) {
-                            val suggestions = recent.filter { query.trim().isEmpty() || it.contains(query.trim(),true) }
+                            val suggestions = if (tab == 0) recent.filter { query.trim().isEmpty() || it.contains(query.trim(),true) }
                             if (results.isEmpty() && busy == null && suggestions.isNotEmpty()) {
                                 item {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -181,8 +300,40 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                                 }
                             }
                             val matches = saved.filter { it.title.contains(query.trim(),true) || it.artist.contains(query.trim(),true) }
-                            val rows = if (results.isEmpty()) matches else results
-                            if (results.isEmpty() && matches.isNotEmpty()) item { Text("Downloaded") }
+                            val rows = when (tab) { 1 -> matches; 2 -> emptyList(); else -> results }
+                            if (tab == 1 && matches.isEmpty() && busy == null)
+                                item { Text("No downloaded songs yet. Search and Use a song to save it here.") }
+                            if (tab == 2) {
+                                if (!allowed) item {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Allow access to the music on this phone to list it here.")
+                                        OutlinedButton(onClick = { askAudio.launch(audioPermission) }) { Text("Allow") }
+                                    }
+                                } else if (local == null) item { Text("Loading phone music…") }
+                                else {
+                                    val phone = local.orEmpty().filter {
+                                        it.title.contains(query.trim(), true) || it.artist.contains(query.trim(), true) }
+                                    if (phone.isEmpty()) item { Text("No music on this phone.") }
+                                    items(phone, key = { it.uri.toString() }) { track ->
+                                        val active = localPlaying == track.uri
+                                        Row(Modifier.fillMaxWidth().heightIn(min=68.dp),verticalAlignment=Alignment.CenterVertically) {
+                                            Icon(Icons.Default.MusicNote, null)
+                                            Column(Modifier.weight(1f).padding(horizontal=8.dp)) {
+                                                Text(track.title,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                                Text(listOf(time(track.ms), track.artist).filter { it.isNotEmpty() }.joinToString(" · "),
+                                                    maxLines=1,overflow=TextOverflow.Ellipsis,
+                                                    style=MaterialTheme.typography.bodySmall)
+                                            }
+                                            IconButton(enabled=busy==null,onClick={ previewLocal(track) }) {
+                                                Icon(if (active) Icons.Default.Stop else Icons.Default.PlayArrow,
+                                                    if (active) "Stop preview" else "Preview " + track.title)
+                                            }
+                                            TextButton(enabled=busy==null,onClick={ useLocal(track) },
+                                                modifier=Modifier.heightIn(min=48.dp)) { Text("Use") }
+                                        }
+                                    }
+                                }
+                            }
                             items(rows, key = { it.id }) { track ->
                                 val active = listening?.id == track.id
                                 val cached = saved.any { it.id == track.id }

@@ -186,7 +186,7 @@ internal fun QuickControls(pick: QuickPick, player: Playback, guides: Boolean, t
                             Text(if (e.music == null) "＋ Phone" else "Change", color = aqua, fontSize = 13.sp)
                         }
                         TextButton(onClick = { showMusic(false) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("YouTube", color = aqua)
+                            Text("Songs", color = aqua)
                         }
                     }
                     if (e.music != null) IconButton(onClick = { pick.edit = e.copy(music = null, musicOffsetUs = 0, musicTitle = null, selection = null) },

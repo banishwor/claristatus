@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import android.net.Uri
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -78,7 +79,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
     var failed by remember { mutableStateOf<Track?>(null) }
     var fraction by remember { mutableFloatStateOf(0f) }
     val focus = LocalFocusManager.current
-    val dir = remember { File(context.cacheDir,"youtube-music") }
+    val dir = remember { File(context.filesDir,"youtube-music").apply { mkdirs(); File(context.cacheDir,"youtube-music").listFiles()?.forEach { f -> val d=File(this,f.name); if(!d.exists()) runCatching{f.copyTo(d)} } } }
     val prefs = remember { context.getSharedPreferences("music_search", android.content.Context.MODE_PRIVATE) }
     var recent by remember { mutableStateOf(runCatching {
         val array = JSONArray(prefs.getString("queries","[]") ?: "[]")
@@ -144,10 +145,13 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                     val folder = File(context.cacheDir, "local-music").apply { mkdirs() }
                     val ext = context.contentResolver.getType(track.uri)?.substringAfter('/') ?: "audio"
                     val file = File(folder, "local-" + track.uri.toString().hashCode().toUInt().toString(16) + "." + ext)
-                    if (!file.isFile || file.length() == 0L) {
+                    if (!file.isFile || duration(file) < 1000) {
+                        file.delete()
+                        val tmp = File(folder, file.name + ".part")
                         val input = context.contentResolver.openInputStream(track.uri)
                             ?: throw IllegalStateException("Could not open file")
-                        input.use { stream -> file.outputStream().use { stream.copyTo(it) } }
+                        input.use { stream -> tmp.outputStream().use { stream.copyTo(it) } }
+                        if (duration(tmp) < 1000 || !tmp.renameTo(file)) { tmp.delete(); throw IllegalStateException("Bad copy") }
                     }
                     val ms = duration(file).takeIf { it >= 1000 } ?: track.ms
                     Ready(Track("local" + track.uri.toString().hashCode().toUInt().toString(16),
@@ -254,7 +258,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                                 text = { Text(label) })
                         }
                     }
-                        OutlinedTextField(query, { stopPreview(); query = it.take(160); error = null },
+                        OutlinedTextField(query, { stopPreview(); query = it.take(160); if (query.trim().length < 2) results = emptyList(); error = null },
                             Modifier.fillMaxWidth(), enabled = busy == null, singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { if (tab == 0) request(null) }),
@@ -280,7 +284,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                             OutlinedButton(onClick = { request(failed) }) { Text("Retry") }
                         }
                         LazyColumn(Modifier.weight(1f)) {
-                            val suggestions = if (tab == 0) recent.filter { query.trim().isEmpty() || it.contains(query.trim(),true) }
+                            val suggestions = if (tab == 0) recent.filter { query.trim().isEmpty() || it.contains(query.trim(),true) } else emptyList()
                             if (results.isEmpty() && busy == null && suggestions.isNotEmpty()) {
                                 item {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -337,7 +341,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                             items(rows, key = { it.id }) { track ->
                                 val active = listening?.id == track.id
                                 val cached = saved.any { it.id == track.id }
-                                Row(Modifier.fillMaxWidth().heightIn(min=68.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Row(Modifier.fillMaxWidth().heightIn(min=68.dp).clickable(enabled=busy==null){ if(active) stopPreview() else { focus.clearFocus(); previewError=null; loading=true; listening=track } },verticalAlignment=Alignment.CenterVertically) {
                                     SongThumb(track)
                                     Column(Modifier.weight(1f).padding(horizontal=8.dp)) {
                                         Text(track.title,maxLines=2,overflow=TextOverflow.Ellipsis)

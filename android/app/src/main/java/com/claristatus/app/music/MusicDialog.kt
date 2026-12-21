@@ -1,8 +1,14 @@
 package com.claristatus.app.music
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.ContentUris
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.os.Build
@@ -102,12 +108,49 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
     var localPlaying by remember { mutableStateOf<Uri?>(null) }
     var localTimer by remember { mutableStateOf<Job?>(null) }
     val localPlayer = remember { MediaPlayer() }
-    DisposableEffect(localPlayer) { onDispose { localTimer?.cancel(); runCatching { localPlayer.stop() }; runCatching { localPlayer.release() } } }
+    val audioManager = remember { context.getSystemService(AudioManager::class.java) }
+    var focusRequest by remember { mutableStateOf<AudioFocusRequest?>(null) }
+    fun abandonFocus() {
+        focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
+        focusRequest = null
+    }
     fun stopLocal() {
         localTimer?.cancel()
         localTimer = null
         runCatching { localPlayer.stop() }
+        runCatching { localPlayer.setVolume(1f, 1f) }
+        abandonFocus()
         localPlaying = null
+    }
+    // Another app taking focus (call, other music) ends the preview; a duckable
+    // interruption (notification) just lowers it until focus returns.
+    val focusListener = remember {
+        AudioManager.OnAudioFocusChangeListener { change ->
+            when (change) {
+                AudioManager.AUDIOFOCUS_LOSS,
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> stopLocal()
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK ->
+                    runCatching { localPlayer.setVolume(0.2f, 0.2f) }
+                AudioManager.AUDIOFOCUS_GAIN ->
+                    runCatching { localPlayer.setVolume(1f, 1f) }
+            }
+        }
+    }
+    // Headphones unplugged / Bluetooth route lost: stop instead of blasting the speaker.
+    DisposableEffect(localPlayer) {
+        val noisy = object : BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context?, i: Intent?) { stopLocal() }
+        }
+        ContextCompat.registerReceiver(context, noisy,
+            IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose {
+            runCatching { context.unregisterReceiver(noisy) }
+            localTimer?.cancel()
+            runCatching { localPlayer.stop() }
+            abandonFocus()
+            runCatching { localPlayer.release() }
+        }
     }
     fun stopPreview() {
         listening = null
@@ -177,16 +220,28 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
         if (localPlaying == track.uri) { stopLocal(); return }
         stopPreview()
         runCatching {
+            val attributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(attributes)
+                .setOnAudioFocusChangeListener(focusListener)
+                .setWillPauseWhenDucked(false).build()
+            check(audioManager?.requestAudioFocus(request) ==
+                AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { "Audio focus denied" }
+            focusRequest = request
             localPlayer.reset()
+            localPlayer.setAudioAttributes(attributes)
+            localPlayer.setVolume(1f, 1f)
             localPlayer.setDataSource(context, track.uri)
             localPlayer.setOnPreparedListener { if (localPlaying == track.uri) it.start() }
-            localPlayer.setOnCompletionListener { localTimer?.cancel(); localTimer = null; localPlaying = null }
-            localPlayer.setOnErrorListener { _, _, _ -> localTimer?.cancel(); localTimer = null; localPlaying = null; true }
+            localPlayer.setOnCompletionListener { localTimer?.cancel(); localTimer = null; abandonFocus(); localPlaying = null }
+            localPlayer.setOnErrorListener { _, _, _ -> localTimer?.cancel(); localTimer = null; abandonFocus(); localPlaying = null; true }
             localPlayer.prepareAsync()
             localPlaying = track.uri
             localTimer?.cancel()
             localTimer = scope.launch { delay(15_000); if (localPlaying == track.uri) stopLocal() }
-        }.onFailure { localTimer?.cancel(); localTimer = null; localPlaying = null }
+        }.onFailure { localTimer?.cancel(); localTimer = null; abandonFocus(); localPlaying = null }
     }
     LaunchedEffect(ready) {
         if (ready == null) saved = withContext(Dispatchers.IO) { savedTracks(dir) }

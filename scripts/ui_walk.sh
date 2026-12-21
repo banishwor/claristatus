@@ -122,6 +122,24 @@ dismiss_permission() {
   fi
 }
 
+# First launch shows the one-time risk notice over home. Screenshot
+# it once (that is its visual proof), then acknowledge so the walk
+# can reach Quick Post. Later launches never show it again.
+RISK_SHOT_DONE=""
+dismiss_risk_notice() {
+  grab_dump
+  if grep -q "Use at your own risk" /tmp/dump.xml 2>/dev/null; then
+    if [ -z "$RISK_SHOT_DONE" ]; then
+      shot 00_first_run_risk
+      dumpwin 00_first_run_risk
+      RISK_SHOT_DONE=1
+    fi
+    log "First-run risk notice present — tapping I understand"
+    tap_text "I understand" || true
+    sleep 2
+  fi
+}
+
 # Is our activity the resumed one? Used to tell "app never came to
 # the foreground" (relaunch) apart from "app foreground but home
 # text not rendered yet" (keep waiting).
@@ -146,6 +164,7 @@ wait_for_app() {
   while [ $i -lt 18 ]; do
     dismiss_anr || true
     dismiss_permission
+    dismiss_risk_notice
     grab_dump
     if grep -q "ClariStatus isn't responding\|$PKG isn't responding" /tmp/dump.xml 2>/dev/null; then
       log "APP ANR (ClariStatus) — failing hard"; return 1

@@ -59,6 +59,14 @@ fun CapCraftHome(
     // synchronously, so the home body never flashes the spinner again.
     val ready by EngineReady.state.collectAsState()
     var editor by remember { mutableStateOf<Triple<String, List<Uri>, String?>?>(null) }
+    // First-run risk notice (Bani scope): shown once until acknowledged,
+    // including on the first launch after updating to a build with it.
+    val riskPrefs = remember {
+        context.getSharedPreferences("first_run", android.content.Context.MODE_PRIVATE)
+    }
+    var showRiskNotice by remember {
+        mutableStateOf(!riskPrefs.getBoolean("risk_notice_ack", false))
+    }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var linkOrigin by rememberSaveable { mutableStateOf<LinkOrigin?>(null) }
     val connection = homeConnection(rememberWhatsAppPhase())
@@ -177,6 +185,21 @@ fun CapCraftHome(
                 }
             )
         }
+    }
+    if (showRiskNotice) {
+        AlertDialog(
+            // Not dismissible by tapping outside or Back: the notice
+            // must be acknowledged explicitly, exactly once.
+            onDismissRequest = {},
+            title = { Text("Before you start") },
+            text = { Text(RISK_NOTICE) },
+            confirmButton = {
+                TextButton(onClick = {
+                    riskPrefs.edit().putBoolean("risk_notice_ack", true).apply()
+                    showRiskNotice = false
+                }) { Text("I understand") }
+            }
+        )
     }
     if (linkOrigin != null) {
         RustPostDialog(
@@ -382,6 +405,13 @@ private object EngineReady {
 }
 
 private val AccentCyan = Color(0xFF00CAE0)
+
+/** Exact first-run risk notice wording (Bani-approved). Do not paraphrase. */
+internal const val RISK_NOTICE =
+    "Use at your own risk. ClariStatus is not affiliated with WhatsApp " +
+        "or Meta. Using unofficial clients may violate WhatsApp's Terms " +
+        "of Service and could lead to account restrictions or a ban. " +
+        "A secondary number is strongly recommended."
 
 /** Shell shown before the engine is ready (or if it fails): branding,
  * status and Quick Post compose immediately, body catches up. */

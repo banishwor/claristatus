@@ -92,7 +92,12 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
     var failed by remember { mutableStateOf<Track?>(null) }
     var fraction by remember { mutableFloatStateOf(0f) }
     val focus = LocalFocusManager.current
-    val dir = remember { File(context.filesDir,"youtube-music").apply { mkdirs(); File(context.cacheDir,"youtube-music").listFiles()?.forEach { f -> val d=File(this,f.name); if(!d.exists()) runCatching{f.copyTo(d)} } } }
+    val dir = remember { File(context.filesDir,"youtube-music") }
+    // Downloaded songs used to live in cacheDir; move them on IO (temp copy,
+    // validated before publish) and let saved/suggestions/download await it
+    // instead of copying on the UI thread during composition.
+    val migration = remember { scope.async(Dispatchers.IO) {
+        runCatching { migrateDownloadedSongs(context.cacheDir, context.filesDir) }.getOrDefault(dir) } }
     val prefs = remember { context.getSharedPreferences("music_search", android.content.Context.MODE_PRIVATE) }
     var recent by remember { mutableStateOf(runCatching {
         val array = JSONArray(prefs.getString("queries","[]") ?: "[]")
@@ -176,6 +181,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
         try {
             val found = withContext(Dispatchers.IO) { searchSongs("", trending = true) }
             if (query.isEmpty() && results.isEmpty()) { results = found; suggested = found.isNotEmpty() }
+            migration.await()
             val cached = withContext(Dispatchers.IO) {
                 found.filter { cachedAudio(dir, it.id) { f -> duration(f) >= 1000 } != null }
                     .onEach { rememberTrack(dir, it) }
@@ -195,6 +201,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
             val found = withContext(Dispatchers.IO) { searchSongs(text) }
             if (query.trim() == text) {
                 results = found
+                migration.await()
                 val cached = withContext(Dispatchers.IO) {
                     found.filter { cachedAudio(dir, it.id) { f -> duration(f) >= 1000 } != null }
                         .onEach { rememberTrack(dir, it) }
@@ -291,7 +298,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
         }
     }
     LaunchedEffect(ready) {
-        if (ready == null) saved = withContext(Dispatchers.IO) { savedTracks(dir) }
+        if (ready == null) { migration.await(); saved = withContext(Dispatchers.IO) { savedTracks(dir) } }
     }
     fun request(track: Track?) {
         if (busy != null) return
@@ -311,6 +318,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                     results = found
                     recent = updatedQueries(recent,text)
                     prefs.edit().putString("queries",JSONArray(recent).toString()).apply()
+                    migration.await()
                     val cached = withContext(Dispatchers.IO) {
                         found.filter { cachedAudio(dir,it.id) { f -> duration(f) >= 1000 } != null }
                             .onEach { rememberTrack(dir,it) }
@@ -318,6 +326,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                     saved = (cached + saved).distinctBy { it.id }
                     if (results.isEmpty()) error = "No songs found. Try another title."
                 } else {
+                    migration.await()
                     ready = withContext(Dispatchers.IO) {
                         val existing = cachedAudio(dir,track.id) { duration(it) >= 1000 }
                         if (existing != null) {

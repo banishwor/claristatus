@@ -39,6 +39,24 @@ class MusicSourceTest {
         assertNull(cachedAudio(temp.root,id) { it.readText() == "ok" })
     }
 
+    @Test fun migrationValidatesTempAndReplacesPartialDestination() {
+        val cache = File(temp.root, "cache/youtube-music").apply { mkdirs() }
+        val files = File(temp.root, "files")
+        File(cache, "$id.m4a").writeText("complete audio")
+        File(cache, "$id.json").writeText("complete metadata")
+        File(cache, "bad.m4a").writeText("truncated")
+        val dest = File(files, "youtube-music").apply { mkdirs() }
+        File(dest, "$id.m4a").writeText("partial") // left by the old direct copy
+        File(dest, "$id.part.m4a").writeText("stale temp")
+        migrateDownloadedSongs(File(temp.root, "cache"), files) {
+            it.isFile && it.readText().startsWith("complete") }
+        assertEquals("complete audio", File(dest, "$id.m4a").readText())
+        assertEquals("complete metadata", File(dest, "$id.json").readText())
+        assertFalse(File(dest, "bad.m4a").exists()) // invalid source never publishes
+        assertTrue(dest.listFiles()!!.none { ".part." in it.name })
+        assertTrue(File(cache, "$id.m4a").exists()) // cache copy untouched for retry
+    }
+
     @Test fun selectionStopsAtVideoOrSongEnd() {
         val window = SongWindowMs(90_000, 30_000)
         assertEquals(30_000L, window.length(12_345))

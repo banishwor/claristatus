@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.lifecycle.compose.LifecycleEventEffect
 import org.json.JSONArray
 import java.io.File
 import kotlinx.coroutines.*
@@ -95,7 +96,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
     var localPlaying by remember { mutableStateOf<Uri?>(null) }
     var localTimer by remember { mutableStateOf<Job?>(null) }
     val localPlayer = remember { MediaPlayer() }
-    DisposableEffect(localPlayer) { onDispose { localTimer?.cancel(); runCatching { localPlayer.release() } } }
+    DisposableEffect(localPlayer) { onDispose { localTimer?.cancel(); runCatching { localPlayer.stop() }; runCatching { localPlayer.release() } } }
     fun stopLocal() {
         localTimer?.cancel()
         localTimer = null
@@ -108,6 +109,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
         previewError = null
         stopLocal()
     }
+    LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { stopPreview() }
     val audioPermission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
         else Manifest.permission.READ_EXTERNAL_STORAGE
     var allowed by remember { mutableStateOf(
@@ -171,7 +173,7 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
         runCatching {
             localPlayer.reset()
             localPlayer.setDataSource(context, track.uri)
-            localPlayer.setOnPreparedListener { it.start() }
+            localPlayer.setOnPreparedListener { if (localPlaying == track.uri) it.start() }
             localPlayer.setOnCompletionListener { localTimer?.cancel(); localTimer = null; localPlaying = null }
             localPlayer.setOnErrorListener { _, _, _ -> localTimer?.cancel(); localTimer = null; localPlaying = null; true }
             localPlayer.prepareAsync()

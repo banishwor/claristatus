@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material.icons.Icons
@@ -258,10 +259,14 @@ internal fun MusicDialog(lengthUs: Long, scene: io.github.artcraftandroid.capcra
                         Text("Music", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         TextButton(onClick = close) { Text(if (busy == null) "Close" else "Cancel") }
                     }
-                    TabRow(selectedTabIndex = tab) {
+                    Row(Modifier.fillMaxWidth()) {
                         listOf("Search", "Downloaded", "Local").forEachIndexed { index, label ->
-                            Tab(selected = tab == index, onClick = { stopPreview(); tab = index },
-                                text = { Text(label, maxLines = 1, softWrap = false) })
+                            TextButton(onClick = { stopPreview(); tab = index },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 2.dp, vertical = 8.dp)) {
+                                Text(label, maxLines = 1, softWrap = false, fontSize = 13.sp,
+                                    color = if (tab == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                            }
                         }
                     }
                         OutlinedTextField(query, { stopPreview(); query = it.take(160); if (query.trim().length < 2) results = emptyList(); error = null },

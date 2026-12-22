@@ -72,7 +72,6 @@ android {
             // .so in src/debug/jniLibs/arm64-v8a is the only native lib
             // packaged.
             applicationIdSuffix = ".combined"
-            versionNameSuffix = "-combined-test"
             ndk {
                 abiFilters += "arm64-v8a"
             }

@@ -139,10 +139,14 @@ jobs:
             grep -q "Song or artist" "emulator_dumps/$name.xml" || exit 1
           done
           grep -q "RISK_NOTICE_EXACTLY_ONCE=1" nav_log.txt || { echo "::error::risk notice exactly-once not proven"; exit 1; }
+          test -s "emulator_screenshots/00_first_run_welcome.png" || { echo "::error::first-run welcome screenshot missing"; exit 1; }
+          grep -q "Welcome to ClariStatus" "emulator_dumps/00_first_run_welcome.xml" || { echo "::error::Welcome missing from fresh-launch dump"; exit 1; }
+          if grep -q "I understand" "emulator_dumps/00_first_run_welcome.xml"; then echo "::error::I understand reachable before risk notice"; exit 1; fi
           test -s "emulator_screenshots/00_first_run_risk.png" || { echo "::error::first-run risk screenshot missing"; exit 1; }
           grep -q "Use at your own risk" "emulator_dumps/00_first_run_risk.xml" || { echo "::error::risk warning missing from fresh-launch dump"; exit 1; }
+          grep -q "secondary number is strongly recommended" "emulator_dumps/00_first_run_risk.xml" || { echo "::error::complete risk warning not captured"; exit 1; }
           grep -q "I understand" "emulator_dumps/00_first_run_risk.xml" || { echo "::error::I understand missing from fresh-launch dump"; exit 1; }
-          if grep -q "Use at your own risk" "emulator_dumps/00b_risk_absent_reopen.xml"; then echo "::error::risk notice reappeared on reopen"; exit 1; fi
+          if grep -q "Welcome to ClariStatus\|Use at your own risk" "emulator_dumps/00b_risk_absent_reopen.xml"; then echo "::error::Welcome/risk notice reappeared on reopen"; exit 1; fi
           grep -q "EDITOR_REACHED=1" nav_log.txt || { echo "::error::editor not reached"; exit 1; }
           grep -q "EDIT_APPLIED=1" nav_log.txt || { echo "::error::edit step not applied"; exit 1; }
           if [ "$distinct" -lt 4 ]; then

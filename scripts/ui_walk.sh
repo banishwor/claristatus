@@ -122,9 +122,12 @@ dismiss_permission() {
   fi
 }
 
-# Exactly-once proof for the first-run risk notice (Lucy/Jarvis spec):
-# on fresh data the warning + "I understand" are REQUIRED (the walk
-# fails if either is missing — no capture-if-seen), then after
+# Exactly-once proof for first-open onboarding + risk notice
+# (Lucy/Jarvis spec, #101): on fresh data the Welcome step is
+# REQUIRED with NO "I understand" reachable on it; the walk scrolls
+# the welcome, taps Continue, then the complete warning (first AND
+# last sentence) + "I understand" are REQUIRED on the risk-only step
+# before tapping it. Then after
 # acknowledging, a force-stop/reopen must NOT show it again, with no
 # auto-dismiss anywhere that could mask a repeat. Once acknowledged,
 # wait_for_app asserts absence on every poll, so a reappearance in
@@ -135,6 +138,12 @@ risk_notice_present() {
 }
 assert_risk_notice_absent() {
   grab_dump
+  if grep -q "Welcome to ClariStatus" /tmp/dump.xml 2>/dev/null; then
+    shot 00_welcome_reappeared
+    dumpwin 00_welcome_reappeared
+    log "WALK FAILED: Welcome dialog present after acknowledgement"
+    exit 1
+  fi
   if risk_notice_present; then
     shot 00_risk_notice_reappeared
     dumpwin 00_risk_notice_reappeared
@@ -149,15 +158,52 @@ prove_risk_notice_exactly_once() {
     dismiss_anr || true
     dismiss_permission
     grab_dump
-    if risk_notice_present; then break; fi
-    log "waiting for first-run risk notice (attempt $i)"
+    if grep -q "Welcome to ClariStatus" /tmp/dump.xml 2>/dev/null; then break; fi
+    log "waiting for first-open Welcome dialog (attempt $i)"
     sleep 5
     i=$((i + 1))
   done
+  if ! grep -q "Welcome to ClariStatus" /tmp/dump.xml 2>/dev/null; then
+    shot 00_first_run_risk_missing
+    dumpwin 00_first_run_risk_missing
+    log "WALK FAILED: Welcome dialog not shown on fresh data"
+    exit 1
+  fi
+  # Acknowledgment must not be reachable before the warning is shown.
+  if grep -q "I understand" /tmp/dump.xml 2>/dev/null; then
+    shot 00_first_run_risk_missing
+    dumpwin 00_first_run_risk_missing
+    log "WALK FAILED: I understand reachable on Welcome step before risk notice"
+    exit 1
+  fi
+  shot 00_first_run_welcome
+  dumpwin 00_first_run_welcome
+  # Scroll the welcome content to its end before continuing, so the
+  # capture proves the sections were traversed, not skipped unseen.
+  adb shell input swipe 360 850 360 450 300
+  sleep 2
+  adb shell input swipe 360 850 360 450 300
+  sleep 2
+  shot 00_first_run_welcome_scrolled
+  dumpwin 00_first_run_welcome_scrolled
+  if ! tap_text "Continue"; then
+    log "WALK FAILED: Continue not tappable on Welcome step"
+    exit 1
+  fi
+  sleep 2
+  grab_dump
   if ! risk_notice_present; then
     shot 00_first_run_risk_missing
     dumpwin 00_first_run_risk_missing
-    log "WALK FAILED: first-run risk notice not shown on fresh data"
+    log "WALK FAILED: risk notice not shown after Continue"
+    exit 1
+  fi
+  # Complete warning: first and last sentences both in the dump
+  # before any acknowledgment tap.
+  if ! grep -q "secondary number is strongly recommended" /tmp/dump.xml 2>/dev/null; then
+    shot 00_first_run_risk_missing
+    dumpwin 00_first_run_risk_missing
+    log "WALK FAILED: complete risk warning not captured (last sentence missing)"
     exit 1
   fi
   if ! grep -q "I understand" /tmp/dump.xml 2>/dev/null; then
@@ -168,7 +214,7 @@ prove_risk_notice_exactly_once() {
   fi
   shot 00_first_run_risk
   dumpwin 00_first_run_risk
-  log "RISK_NOTICE_FRESH=1 warning + I understand required on fresh data"
+  log "RISK_NOTICE_FRESH=1 Welcome scrolled, Continue, complete warning + I understand on risk-only step"
   if ! tap_text "I understand"; then
     log "WALK FAILED: I understand not tappable on risk notice"
     exit 1
@@ -196,8 +242,8 @@ prove_risk_notice_exactly_once() {
   assert_risk_notice_absent
   shot 00b_risk_absent_reopen
   dumpwin 00b_risk_absent_reopen
-  if grep -q "Use at your own risk\|I understand" emulator_dumps/00b_risk_absent_reopen.xml 2>/dev/null; then
-    log "WALK FAILED: risk notice in reopen dump after acknowledgement"
+  if grep -q "Welcome to ClariStatus\|Use at your own risk\|I understand" emulator_dumps/00b_risk_absent_reopen.xml 2>/dev/null; then
+    log "WALK FAILED: Welcome/risk notice in reopen dump after acknowledgement"
     exit 1
   fi
   log "RISK_NOTICE_EXACTLY_ONCE=1 fresh shown, acknowledged, absent after force-stop/reopen"

@@ -45,7 +45,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
          * the selected video with ACTION_SEND + EXTRA_STREAM +
          * [EXTRA_CAPCRAFT_HANDOFF] = true; CapCraft presets export to
          * 1440 short side / 50 Mbps and, instead of publishing to
-         * Movies/CapCraft, returns RESULT_OK with the exported cache file's
+         * Movies/ClariStatus, returns RESULT_OK with the exported cache file's
          * path (String) in [EXTRA_CAPCRAFT_EXPORT_PATH].
          */
         const val EXTRA_CAPCRAFT_HANDOFF = "claristatus_handoff"

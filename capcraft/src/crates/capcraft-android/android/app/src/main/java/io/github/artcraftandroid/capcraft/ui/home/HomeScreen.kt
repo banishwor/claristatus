@@ -570,7 +570,7 @@ fun HomeScreen(
                         settingsApp()
                     }
                 }
-            } else AboutScreen(onBack = { about = false })
+            }
         }
         if (licences) LicencesScreen(onBack = { licences = false })
         Toast(message) { message = null }
@@ -1361,46 +1361,6 @@ private fun Page(title: String, onBack: () -> Unit, content: @Composable () -> U
             }
         }
         content()
-    }
-}
-
-/** Where the app's source lives. */
-private const val SOURCE_URL = "https://github.com/artcraft-android/capcraft-android"
-
-/** What CapCraft is, who made the engine under it, and that it is nobody else's app. */
-@Composable
-private fun AboutScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val version = remember { appVersion(context) }
-    Page("About CapCraft", onBack) {
-        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(24.dp))
-            Text("CapCraft", style = ink(26f, FontWeight.Bold))
-            Spacer(Modifier.height(6.dp))
-            Text("Version $version", style = ink(13f, color = Home.Muted))
-            Spacer(Modifier.height(28.dp))
-            Text(
-                "A free video editor that keeps your work on your phone. Built on Concat's engine; free " +
-                    "software under the GNU Affero General Public License, version 3 or later.",
-                style = ink(13f, color = Home.Muted).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "Not affiliated with or endorsed by ByteDance or CapCut.",
-                style = ink(13f, color = Home.Muted).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
-            )
-            Spacer(Modifier.height(28.dp))
-            // the source, as the licence asks of every copy handed on
-            Text("Source code", style = ink(13f, color = Home.Muted))
-            Spacer(Modifier.height(4.dp))
-            Text(
-                SOURCE_URL.removePrefix("https://"),
-                style = ink(14f, FontWeight.SemiBold).copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
-                modifier = Modifier.clickable {
-                    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(SOURCE_URL))) }
-                }.padding(8.dp),
-            )
-        }
     }
 }
 

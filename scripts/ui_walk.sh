@@ -521,10 +521,12 @@ walk_quick_edit() {
     sleep 2
     shot "${prefix}_$tool"; dumpwin "${prefix}_$tool"
     if [ "$tool" = "Music" ]; then
-      tap_text "YouTube" || { log "Missing YouTube option"; exit 1; }
+      tap_text "＋ Music" || { log "Missing Music option"; exit 1; }
       sleep 1
-      shot "${prefix}_youtube"; dumpwin "${prefix}_youtube"
-      grep -q "Song or artist" "emulator_dumps/${prefix}_youtube.xml" || exit 1
+      shot "${prefix}_music_page"; dumpwin "${prefix}_music_page"
+      grep -q "Song or artist" "emulator_dumps/${prefix}_music_page.xml" || exit 1
+      grep -q "Downloaded" "emulator_dumps/${prefix}_music_page.xml" || exit 1
+      grep -q "Local" "emulator_dumps/${prefix}_music_page.xml" || exit 1
       back
     fi
   done

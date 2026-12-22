@@ -51,11 +51,13 @@ graph TD
 
 ## ✨ Key Features
 
-### Current app (r19)
+### Current app (r22)
 * **On-phone WhatsApp posting** is the primary route (whatsapp-rust client, pair once); PC companion removed from app (code kept in repo), hosted companion is fallback.
 * **Quick Post**: pick, optional basic edit (trim/text/filter/speed/music), Classic default or 4/8/12 Mbps, post HD to Status or Send HD to a contact.
 * **CapCraft editor** inside the app (`capcraft/` folder, AGPL): advanced edit, **Post HD** straight to Status/Send HD (one encode, 4/8/12 Mbps default 8), or **Export** then Post from the Saved page.
 * Light home, dark editor, hero 1080p Full quality badge, WhatsApp chip, tools + View all, Recent projects, Settings tab.
+* **Music page** (r22): Search/Downloaded/Local tabs, live suggestions, suggested songs, full-length preview, Browse files; downloaded songs migrate safely off the UI thread.
+* First-run risk notice (“Before you start / I understand”, once) and plain **ClariStatus** app label (r22).
 
 ### 📱 Android App (`android/`)
 * **💎 Pure Status Quality**: Outputs calibrated 1080p FHD (`1152 × 1920`) and 720p HD (`768 × 1280`) with `moov` faststart and Rec.709 color preservation.

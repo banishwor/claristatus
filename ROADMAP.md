@@ -1,5 +1,8 @@
 # ClariStatus Roadmap
 
+- [x] Music page — PR #99 merged 2026-12-22 (main `dac6e67`, head `96f5da1`): Search/Downloaded/Local tabs, live suggestions, suggested songs on first open, full-length preview, Local Browse files, Quick Post ＋ Music opens page directly, downloaded-song migration off UI thread via validated temp copy. Ships r22 (vc23).
+- [x] First-run risk notice + plain app label — PR #98 merged 2026-12-22 (main `5160999`, head `9639a85`): “Before you start / I understand” exactly once on fresh data, app label plain “ClariStatus”. Ships r22 (vc23).
+
 - [x] Delivery review / shared posting review — PR #95 merged to main `8ed34b5` 2026-12-19 (head `09efa7d`, duration mm:ss in review summary); Quick Post, Post HD and Repost wired to the shared caption review, remembered delivery choice and encrypted recipient suggestions. CI green at exact head, Friday formal PASS, Bani phone verdict working. **New in r21 when its APK is published — not in r20**, which still opens the older Quick Post caption review from PR #87.
 
 - [x] [PR #92](https://github.com/banishwor/claristatus/pull/92) — Separate editable projects and conversions. Merged 2026-12-18, shipped r20, Bani combined-build phone test ALL WORKING. (#92 also carried shared-review code, but it was unwired/inert in r20; PR #95 above is what made the shared review and remembered Send HD choices reachable.)
@@ -14,7 +17,7 @@
 
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >
-> Last updated: 2026-12-21 · Latest release: r21 (versionCode 22) · Main: `e692def` (PR #97 light Home merged)
+> Last updated: 2026-12-22 · Latest release: r22 (versionCode 23) · Main: `5160999` (PR #99 Music page + PR #98 risk notice/plain label merged)
 
 ## What ClariStatus is
 
@@ -105,6 +108,8 @@ flowchart LR
 
 | Release | Date | What |
 | --- | --- | --- |
+| r22 | 2026-12-22 | Music page (#99) + first-run risk notice/plain label (#98), versionCode 23 |
+| r21 | 2026-12-19 | Delivery review (#95) + new Home (#97), versionCode 22 |
 | r20 | 2026-12-18 | Combined merges #90/#89/#78/#87/#91/#92/#93 + #94, versionCode 21; PC companion removed from app. Note: shipped r19 update checker cannot offer r20 — r19 users install r20 manually from GitHub release Assets |
 | r19 | 2026-12-16 | Quick Post basic edit (PR #85), Classic + 4/8/12, versionCode 20 |
 | r18 | 2026-12-16 | Route B one encode, Editor Post HD 4/8/12 single-go, update-checker fix |

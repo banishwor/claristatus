@@ -94,7 +94,7 @@
     <string name="faststart_warning_batch">Some parts are ready to send, but their streaming index could not be moved to the front. They may not start playing progressively on WhatsApp.</string>
     <string name="faststart_warning_part">May not play progressively</string>
     <string name="edit_video">Edit</string>
-    <string name="capcraft_editor">CapCraft Editor</string>
+    <string name="capcraft_editor">Editor</string>
     <string name="capcraft_editor_failed">The editor could not be opened. Your video is unchanged — you can convert it as usual.</string>
     <string name="edit_video_title">Edit Video</string>
     <string name="edit_preview_note">Preview shows the original video. Text, speed and filter are applied when you tap Apply edit, before conversion.</string>

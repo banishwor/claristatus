@@ -593,7 +593,7 @@ private fun AccountSettingsRows(connection: HomeConnection, onLink: () -> Unit) 
         SettingsRowNative(label = label, value = null, onClick = onLink)
     }
     if (connection.canLogout) {
-        SettingsRowNative(label = "Logout / re-link", value = null) { confirmLogout = true }
+        SettingsRowNative(label = "Logout", value = null) { confirmLogout = true }
     }
     message?.let {
         Text(it, color = Color(0xFFFF4D4F), fontSize = 13.sp,
@@ -602,7 +602,7 @@ private fun AccountSettingsRows(connection: HomeConnection, onLink: () -> Unit) 
     if (connection.canLogout && confirmLogout) {
         AlertDialog(
             onDismissRequest = { confirmLogout = false },
-            title = { Text("Logout / re-link WhatsApp?") },
+            title = { Text("Logout WhatsApp?") },
             text = {
                 Text(
                     "This clears the saved WhatsApp session on this phone. " +

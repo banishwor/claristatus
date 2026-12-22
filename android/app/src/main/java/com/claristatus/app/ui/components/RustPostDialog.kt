@@ -556,7 +556,7 @@ fun SessionHealthCard() {
                     startError = if (ok) null else "Logout failed"
                     if (ok) showPairing = true
                 }
-            }) { Text("Logout / re-link") }
+            }) { Text("Logout") }
             if (showPairing) RustPostDialog(emptyList(), { showPairing = false }, pairingOnly = true, onLinked = { showPairing = false })
             Text(
                 "Phase: $phase · $diag" + if (lastConnected != null) " · Last connected $lastConnected" else "",

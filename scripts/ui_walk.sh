@@ -515,7 +515,7 @@ require_ui() {
   exit 1
 }
 no_logout() {
-  if grep -Fq "Logout / re-link" /tmp/dump.xml; then
+  if grep -Fq "Logout" /tmp/dump.xml; then
     log "WALK FAILED: logout shown for an unlinked session"
     exit 1
   fi
@@ -558,17 +558,17 @@ shot 03c_fixture_unlinked_settings
 tap_text "Link WhatsApp" || exit 1
 require_ui "Start pairing"
 walk_phase connected
-require_ui "Logout / re-link"
+require_ui "Logout"
 shot 03d_fixture_linked_settings
 dumpwin 03d_fixture_linked_settings
 log "UI_FIXTURE Settings pairing stayed on Settings"
-tap_text "Logout / re-link" || exit 1
-require_ui "Logout / re-link WhatsApp?"
+tap_text "Logout" || exit 1
+require_ui "Logout WhatsApp?"
 shot 07c_logout_confirm
 dumpwin 07c_logout_confirm
 log "LOGOUT_CONFIRM=1"
 tap_text "Cancel" || exit 1
-require_ui "Logout / re-link"
+require_ui "Logout"
 walk_phase stream-replaced
 require_ui "Session replaced"
 require_ui "Connection help"

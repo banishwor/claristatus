@@ -108,8 +108,8 @@ flowchart LR
 
 | Release | Date | What |
 | --- | --- | --- |
-| r22 | 2026-12-22 | Music page (#99) + first-run risk notice/plain label (#98), versionCode 23 |
-| r21 | 2026-12-19 | Delivery review (#95) + new Home (#97), versionCode 22 |
+| r22 | 2026-12-22 | New Home (#97) + Music page (#99) + first-run risk notice/plain label (#98), versionCode 23 |
+| r21 | 2026-12-19 | Delivery review (#95), versionCode 22 |
 | r20 | 2026-12-18 | Combined merges #90/#89/#78/#87/#91/#92/#93 + #94, versionCode 21; PC companion removed from app. Note: shipped r19 update checker cannot offer r20 — r19 users install r20 manually from GitHub release Assets |
 | r19 | 2026-12-16 | Quick Post basic edit (PR #85), Classic + 4/8/12, versionCode 20 |
 | r18 | 2026-12-16 | Route B one encode, Editor Post HD 4/8/12 single-go, update-checker fix |

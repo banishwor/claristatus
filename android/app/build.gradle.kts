@@ -23,7 +23,7 @@ android {
         // Only the emulator walk lacks the WhatsApp JNI library. Never
         // enable UI fixtures in a distributed or ordinary debug build.
         buildConfigField("boolean", "CONNECTION_WALK", "false")
-        versionCode = 23
+        versionCode = 24
         versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

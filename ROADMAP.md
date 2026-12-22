@@ -1,3 +1,5 @@
+- [x] Final round — PR #101 onboarding + fuller About (merge `de7452c`, head `1c3f5d5`), PR #102 drop CapCraft naming in app except Licences + clean version 1.1.0 + plain "Logout" (merge `bac9c1e`, head `26ced1d`), PR #103 remove dead fallback About (merge `4c66ffd`, head `68e9d36`), all merged 2026-12-22 after formal approval at exact heads. Ships final release (vc24) once this bump merges and exact-main CI passes.
+
 # ClariStatus Roadmap
 
 - [x] Music page — PR #99 merged 2026-12-22 (main `dac6e67`, head `96f5da1`): Search/Downloaded/Local tabs, live suggestions, suggested songs on first open, full-length preview, Local Browse files, Quick Post ＋ Music opens page directly, downloaded-song migration off UI thread via validated temp copy. Ships r22 (vc23).
@@ -17,7 +19,7 @@
 
 > Living plan for ClariStatus. **Update this file in the same PR that completes a task** — tick the box, add the PR/release link, and move "Now" forward. If it is not updated here, it did not happen.
 >
-> Last updated: 2026-12-22 · Latest release: r22 (versionCode 23) · Main: `5160999` (PR #99 Music page + PR #98 risk notice/plain label merged)
+> Last updated: 2026-12-22 · Latest release: r22 (versionCode 23), final vc24 pending this bump · Main: `4c66ffd` (PR #101/#102/#103 final round merged)
 
 ## What ClariStatus is
 

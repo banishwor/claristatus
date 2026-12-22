@@ -70,6 +70,12 @@ fun CapCraftHome(
     var showRiskNotice by remember {
         mutableStateOf(!riskPrefs.getBoolean("onboarding_ack", false))
     }
+    // Two steps: welcome first, then the risk notice on its own screen
+    // with its own acknowledgment, so "I understand" can never be
+    // tapped before the warning itself is the visible content (Lucy
+    // #101 risk: at small screens / font130 the warning sat below four
+    // scrolling sections while the button was always reachable).
+    var onboardingStep by rememberSaveable { mutableIntStateOf(0) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var linkOrigin by rememberSaveable { mutableStateOf<LinkOrigin?>(null) }
     val connection = homeConnection(rememberWhatsAppPhase())
@@ -194,8 +200,14 @@ fun CapCraftHome(
             // Not dismissible by tapping outside or Back: the notice
             // must be acknowledged explicitly, exactly once.
             onDismissRequest = {},
-            title = { Text("Welcome to ClariStatus") },
+            title = {
+                Text(
+                    if (onboardingStep == 0) "Welcome to ClariStatus"
+                    else "Before you start"
+                )
+            },
             text = {
+              if (onboardingStep == 0) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     OnboardingSection(
                         "Post Status in full quality",
@@ -221,20 +233,29 @@ fun CapCraftHome(
                         "Editing and conversion happen on this device. Nothing " +
                             "is uploaded anywhere except the Status you post."
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Text("Before you start", fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(6.dp))
+                }
+              } else {
+                // Risk notice alone: nothing above it to scroll past,
+                // and acknowledgment exists only on this step.
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(RISK_NOTICE)
                 }
+              }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    riskPrefs.edit()
-                        .putBoolean("onboarding_ack", true)
-                        .putBoolean("risk_notice_ack", true)
-                        .apply()
-                    showRiskNotice = false
-                }) { Text("I understand") }
+                if (onboardingStep == 0) {
+                    TextButton(onClick = { onboardingStep = 1 }) {
+                        Text("Continue")
+                    }
+                } else {
+                    TextButton(onClick = {
+                        riskPrefs.edit()
+                            .putBoolean("onboarding_ack", true)
+                            .putBoolean("risk_notice_ack", true)
+                            .apply()
+                        showRiskNotice = false
+                    }) { Text("I understand") }
+                }
             }
         )
     }

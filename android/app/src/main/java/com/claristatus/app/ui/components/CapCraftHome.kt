@@ -59,13 +59,16 @@ fun CapCraftHome(
     // synchronously, so the home body never flashes the spinner again.
     val ready by EngineReady.state.collectAsState()
     var editor by remember { mutableStateOf<Triple<String, List<Uri>, String?>?>(null) }
-    // First-run risk notice (Bani scope): shown once until acknowledged,
-    // including on the first launch after updating to a build with it.
+    // First-open onboarding incl. the risk notice (Bani final release
+    // round): shown once until acknowledged, including on the first
+    // launch after updating to a build with it. The onboarding key is
+    // separate from the earlier risk-only ack so existing installs see
+    // the welcome once; acknowledging sets both, so neither reappears.
     val riskPrefs = remember {
         context.getSharedPreferences("first_run", android.content.Context.MODE_PRIVATE)
     }
     var showRiskNotice by remember {
-        mutableStateOf(!riskPrefs.getBoolean("risk_notice_ack", false))
+        mutableStateOf(!riskPrefs.getBoolean("onboarding_ack", false))
     }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var linkOrigin by rememberSaveable { mutableStateOf<LinkOrigin?>(null) }
@@ -191,11 +194,45 @@ fun CapCraftHome(
             // Not dismissible by tapping outside or Back: the notice
             // must be acknowledged explicitly, exactly once.
             onDismissRequest = {},
-            title = { Text("Before you start") },
-            text = { Text(RISK_NOTICE) },
+            title = { Text("Welcome to ClariStatus") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    OnboardingSection(
+                        "Post Status in full quality",
+                        "WhatsApp normally compresses Status videos. ClariStatus " +
+                            "prepares your video so it goes up sharp and clear, " +
+                            "then posts it directly from your phone."
+                    )
+                    OnboardingSection(
+                        "Quick Post or Editor",
+                        "Quick Post is the fast path: pick a video, make basic " +
+                            "edits if you want, and post. The Editor is for " +
+                            "advanced editing before posting or exporting."
+                    )
+                    OnboardingSection(
+                        "Link your WhatsApp",
+                        "ClariStatus posts through a linked session. Link once " +
+                            "from Home or Settings, choose who can see your " +
+                            "Status, and pick a quality — Classic, or 4, 8 or " +
+                            "12 Mbps for higher quality."
+                    )
+                    OnboardingSection(
+                        "Everything stays on your phone",
+                        "Editing and conversion happen on this device. Nothing " +
+                            "is uploaded anywhere except the Status you post."
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text("Before you start", fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Text(RISK_NOTICE)
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    riskPrefs.edit().putBoolean("risk_notice_ack", true).apply()
+                    riskPrefs.edit()
+                        .putBoolean("onboarding_ack", true)
+                        .putBoolean("risk_notice_ack", true)
+                        .apply()
                     showRiskNotice = false
                 }) { Text("I understand") }
             }
@@ -406,6 +443,15 @@ private object EngineReady {
 
 private val AccentCyan = Color(0xFF00CAE0)
 
+/** One onboarding block: bold heading, plain explanation. */
+@Composable
+private fun OnboardingSection(title: String, body: String) {
+    Text(title, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(4.dp))
+    Text(body)
+    Spacer(Modifier.height(16.dp))
+}
+
 /** Exact first-run risk notice wording (Bani-approved). Do not paraphrase. */
 internal const val RISK_NOTICE =
     "Use at your own risk. ClariStatus is not affiliated with WhatsApp " +
@@ -589,7 +635,19 @@ private fun SettingsRowNative(label: String, value: String?, onClick: (() -> Uni
     }
 }
 
-/** Merged About: ClariStatus first, CapCraft credit inside. */
+/** One About paragraph, left-aligned for reading. */
+@Composable
+private fun AboutParagraph(text: String, muted: Color) {
+    Text(
+        text,
+        color = muted,
+        fontSize = 14.sp,
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(Modifier.height(16.dp))
+}
+
+/** About ClariStatus: what it does, how posting works, privacy, risk. */
 @Composable
 private fun AboutClariStatus() {
     val context = LocalContext.current
@@ -609,20 +667,42 @@ private fun AboutClariStatus() {
         Spacer(Modifier.height(6.dp))
         Text("Version $version", color = muted, fontSize = 13.sp)
         Spacer(Modifier.height(24.dp))
-        Text(
-            "Convert videos for WhatsApp Status at full quality and post " +
-                "them directly from your phone.",
-            color = muted, fontSize = 14.sp
+        AboutParagraph(
+            "ClariStatus posts videos to WhatsApp Status at full quality. " +
+                "WhatsApp normally compresses Status videos until they look " +
+                "soft and blurry; ClariStatus prepares your video first so " +
+                "it goes up sharp and clear, exactly as you made it.",
+            muted
         )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "The video editor is CapCraft, free software under the GNU " +
-                "Affero General Public License, version 3 or later. Its " +
-                "licence and notices are in Settings → Licences. " +
-                "CapCraft is not affiliated with or endorsed by ByteDance " +
-                "or CapCut.",
-            color = muted, fontSize = 13.sp
+        AboutParagraph(
+            "Quick Post is the fast path: pick a video, trim it, add text, " +
+                "a filter or music if you like, then post. The Editor is " +
+                "for advanced editing — multiple clips, effects and fine " +
+                "control — before posting to Status or exporting a file " +
+                "to keep or share elsewhere.",
+            muted
         )
+        AboutParagraph(
+            "You choose the quality: Classic for a smaller file, or 4, 8 " +
+                "or 12 Mbps for higher quality. Longer videos are split " +
+                "into parts automatically, and you choose who can see " +
+                "your Status before anything is posted.",
+            muted
+        )
+        AboutParagraph(
+            "Everything happens on your phone. Editing and conversion " +
+                "never leave this device, and nothing is uploaded " +
+                "anywhere except the Status you choose to post through " +
+                "your linked WhatsApp session.",
+            muted
+        )
+        AboutParagraph(
+            "ClariStatus is free software. Its licences and notices, " +
+                "including those of the built-in editor, are in " +
+                "Settings → Licences.",
+            muted
+        )
+        AboutParagraph(RISK_NOTICE, muted)
     }
 }
 

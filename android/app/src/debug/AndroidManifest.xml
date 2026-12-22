@@ -1,18 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Debug-only manifest overlay. Nothing in src/debug ships in release
-  builds. The combined test build is labelled distinctly and gets its
-  own package identity (.combined suffix in build.gradle.kts) so it
-  installs alongside the real app and the spike build. Backup is no
-  longer disabled wholesale: the session DB is excluded by the
-  res/xml backup rules in src/main instead.
+  builds. The app label is plain "ClariStatus" (@string/app_name in
+  src/main, no override here); the package identity keeps its
+  .combined suffix in build.gradle.kts so updates install in place.
+  Backup is no longer disabled wholesale: the session DB is excluded
+  by the res/xml backup rules in src/main instead.
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <application
-        android:label="ClariStatus Combined Test"
-        tools:replace="android:label">
+    <application>
 
         <!-- No MAIN/LAUNCHER intent-filter: single launcher icon
              (MainActivity convert flow). Spike screen stays declared
